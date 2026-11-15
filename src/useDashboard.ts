@@ -1,0 +1,405 @@
+import type { User } from '@supabase/supabase-js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  fetchAccounts,
+  fetchPriceIncreases,
+  fetchRates,
+  fetchSavings,
+  fetchSpending,
+  fetchSubscriptionSources,
+  withSources,
+  type PriceIncrease,
+  type Savings,
+} from './shared/api/data';
+import {
+  fetchAwaitingProof,
+  fetchCardRoutes,
+  type CardRoute,
+} from './shared/api/cancellation';
+import { fetchActiveTrials, type Trial } from './shared/api/trials';
+import type { Rates } from './shared/lib/money';
+import { LOAD_TIMEOUT_MS, withTimeout } from './shared/lib/timeout';
+import type { GmailAccount, SpendingSummary, SyncStatus, TraceUser } from './shared/types';
+import { cleanAddress, signInError, signInWithGoogle, signOut } from './auth';
+import {
+  atInboxLimit,
+  connectErrorMessage,
+  disconnectInbox,
+  gmailReturnOf,
+  startGmailConnect,
+  startScan,
+} from './gmail';
+import { fetchAllSubscriptions, fetchMyPlan, type MyPlan, type WebSubscription } from './data';
+import { dismissAlerts, fetchAlerts, markAlertsOpened, markAlertsRead, type Alert } from './alerts';
+import { fetchActivity, fetchBankCharges, type ActivityItem, type BankCharge } from './payments';
+import { reportCancelled } from './cancel';
+import { supabase } from './supabase';
+
+/** A burst of changes (a scan saving many rows) becomes one reload. */
+const LIVE_DEBOUNCE_MS = 800;
+/** While an inbox is being read, check for new results this often. */
+const SCANNING_REFRESH_MS = 15_000;
+/** Otherwise refresh this often while the tab is visible (and whenever it comes back into view). */
+const IDLE_REFRESH_MS = 5 * 60_000;
+
+export type Dashboard = {
+  accounts: GmailAccount[];
+  /** The server's totals (get_totals_for) for the selected inbox, or null when it has none. */
+  spending: SpendingSummary | null;
+  /** Every Home row, active or not, with the inboxes that found it. */
+  subscriptions: WebSubscription[];
+  rates: Rates | null;
+  trials: Trial[];
+  savings: Savings | null;
+  plan: MyPlan | null;
+  /** Cancel (a verified page that cancels it) or Review, per subscription id. */
+  cardRoutes: Record<string, CardRoute>;
+  /** Cancellation asked for; waiting for the provider's email before anything counts. */
+  awaitingProof: string[];
+  /** Verified subscriptions whose latest charge is higher than the one before. */
+  priceIncreases: PriceIncrease[];
+  /** The phone app's notification list (null when it couldn't be read). */
+  alerts: Alert[] | null;
+  /** The phone app's activity feed: charges, failures, renewals… (null when it couldn't be read). */
+  activity: ActivityItem[] | null;
+  /** Bank and card charges (get_bank_charges); null before that database update or on an error. */
+  bankCharges: BankCharge[] | null;
+  at: string;
+};
+
+export type DashState =
+  | { kind: 'not-configured' }
+  | { kind: 'loading' }
+  | { kind: 'signed-out' }
+  | { kind: 'error'; user: TraceUser; offline: boolean }
+  | {
+      kind: 'ready';
+      user: TraceUser;
+      data: Dashboard;
+      sync: SyncStatus;
+      selectedInbox: string | null;
+    };
+
+export type DashActions = {
+  signIn: () => void;
+  signOut: () => void;
+  /** Adds an inbox (chooseAccount) or reconnects one (loginHint). Leaves for Google on success. */
+  connectGmail: (options: { loginHint?: string; chooseAccount?: boolean }) => void;
+  /** Stops reading one inbox; what Trace found in it stays. */
+  disconnectGmail: (accountId: string, keepData: boolean) => void;
+  /** Alerts: mark read (ids or all), opened (followed), or dismiss; then the list reloads. */
+  alerts: {
+    read: (ids: string[] | 'all') => void;
+    opened: (ids: string[]) => void;
+    dismiss: (ids: string[]) => void;
+  };
+  selectInbox: (id: string | null) => void;
+  /** "I've cancelled it": recorded as waiting for the provider's email, never as cancelled. */
+  reportCancelled: (subscriptionId: string) => void;
+  retry: () => void;
+  dismissNotice: () => void;
+};
+
+export type Notice = { tone: 'error' | 'info'; text: string } | null;
+
+function toUser(user: User): TraceUser {
+  const meta = user.user_metadata as { full_name?: unknown; name?: unknown };
+  const name =
+    typeof meta.full_name === 'string' ? meta.full_name : typeof meta.name === 'string' ? meta.name : null;
+  return { email: user.email ?? '', name: name?.split(' ')[0] ?? null };
+}
+
+export function useDashboard(): {
+  state: DashState;
+  busy: string | null;
+  notice: Notice;
+  actions: DashActions;
+} {
+  const [user, setUser] = useState<TraceUser | null | undefined>(supabase ? undefined : null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
+  /** 'sign-in', 'gmail', or 'disconnect:<id>' while that runs. */
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [selectedInbox, setSelectedInbox] = useState<string | null>(null);
+  const inboxRef = useRef<string | null>(null);
+  const loadId = useRef(0);
+
+  // Session: read once (this also finishes a Google sign-in returning with ?code=), then follow it.
+  useEffect(() => {
+    if (!supabase) return;
+    const returnedError = signInError(window.location.href);
+    // Back from Google's Gmail permission page (gmail-oauth-callback added only a status, an inbox
+    // id or a reason: never a token).
+    const gmail = gmailReturnOf(window.location.href);
+    if (gmail) window.history.replaceState(null, '', '/#/accounts');
+    void supabase.auth.getSession().then(async ({ data: s }) => {
+      setUser(s.session ? toUser(s.session.user) : null);
+      setUserId(s.session?.user.id ?? null);
+      if (gmail?.status === 'connected' && s.session) {
+        await startScan(gmail.accountId);
+        setNotice({ tone: 'info', text: 'Gmail connected. Scanning now.' });
+      } else if (gmail?.status === 'error') {
+        console.error('[gmail] connection failed', gmail.reason);
+        setNotice({ tone: 'error', text: connectErrorMessage(gmail.reason) });
+      } else if (!gmail && returnedError && !s.session) {
+        setNotice({ tone: 'error', text: 'Google sign-in failed. Try again.' });
+      }
+      if (!gmail) {
+        const clean = cleanAddress(window.location.href);
+        if (clean) window.history.replaceState(null, '', clean);
+      }
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session ? toUser(session.user) : null);
+      setUserId(session?.user.id ?? null);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  const load = useCallback(async () => {
+    const id = ++loadId.current;
+    const inbox = inboxRef.current;
+    setLoading(true);
+    try {
+      const [
+        accounts,
+        spending,
+        rows,
+        sources,
+        rates,
+        trials,
+        savings,
+        plan,
+        cardRoutes,
+        awaitingProof,
+        priceIncreases,
+        alerts,
+        activity,
+        bankCharges,
+      ] = await withTimeout(
+        Promise.all([
+          fetchAccounts(),
+          fetchSpending(inbox),
+          fetchAllSubscriptions(),
+          fetchSubscriptionSources().catch(() => new Map<string, string[]>()),
+          fetchRates(),
+          fetchActiveTrials().catch(() => [] as Trial[]),
+          fetchSavings().catch(() => null),
+          fetchMyPlan().catch(() => null),
+          fetchCardRoutes().catch(() => ({}) as Record<string, CardRoute>),
+          fetchAwaitingProof().catch(() => [] as string[]),
+          fetchPriceIncreases().catch(() => [] as PriceIncrease[]),
+          fetchAlerts().catch(() => null),
+          fetchActivity().catch(() => null),
+          fetchBankCharges().catch(() => null),
+        ]),
+        LOAD_TIMEOUT_MS,
+        'load',
+      );
+      if (id !== loadId.current) return;
+      const withInboxes = withSources(rows, sources, accounts) as WebSubscription[];
+      if (inbox && !accounts.some((a) => a.id === inbox)) {
+        inboxRef.current = null;
+        setSelectedInbox(null);
+      }
+      setData({
+        accounts,
+        spending,
+        subscriptions: withInboxes,
+        rates,
+        trials,
+        savings,
+        plan,
+        cardRoutes,
+        awaitingProof,
+        priceIncreases,
+        alerts,
+        activity,
+        bankCharges,
+        at: new Date().toISOString(),
+      });
+      setFailed(false);
+    } catch (caught) {
+      if (id !== loadId.current) return;
+      console.error('[trace] load failed', caught instanceof Error ? caught.message : 'unknown');
+      setFailed(true);
+    } finally {
+      if (id === loadId.current) setLoading(false);
+    }
+  }, []);
+
+  // Data loaded by an older version of this page (open while it was updated) lacks the newer parts:
+  // load again instead of showing those pages as empty.
+  useEffect(() => {
+    if (data && (data.alerts === undefined || data.activity === undefined || data.bankCharges === undefined)) void load();
+  }, [data, load]);
+
+  // A different account (or signing out) never shows the previous account's data.
+  useEffect(() => {
+    loadId.current++;
+    inboxRef.current = null;
+    setSelectedInbox(null);
+    setData(null);
+    setFailed(false);
+    if (userId) void load();
+  }, [userId, load]);
+
+  // Live: a change to one of this user's Home rows reloads (the event is only a signal).
+  useEffect(() => {
+    if (!supabase || !userId) return;
+    const client = supabase;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const changed = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void load(), LIVE_DEBOUNCE_MS);
+    };
+    const channel = client
+      .channel(`web-home:${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'subscriptions', filter: `user_id=eq.${userId}` },
+        changed,
+      )
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void client.removeChannel(channel);
+    };
+  }, [userId, load]);
+
+  const scanning = data?.accounts.some((a) => a.scanning) ?? false;
+  useEffect(() => {
+    if (!userId) return;
+    const timer = setInterval(
+      () => document.visibilityState === 'visible' && void load(),
+      scanning ? SCANNING_REFRESH_MS : IDLE_REFRESH_MS,
+    );
+    const onVisible = () => document.visibilityState === 'visible' && void load();
+    const onOnline = () => {
+      setOffline(false);
+      void load();
+    };
+    const onOffline = () => setOffline(true);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [userId, scanning, load]);
+
+  const actions: DashActions = {
+    signIn: () => {
+      if (busy) return;
+      setBusy('sign-in');
+      setNotice(null);
+      // On success the browser leaves for Google; it only comes back here on an error.
+      void signInWithGoogle().then((r) => {
+        if (r) {
+          setBusy(null);
+          setNotice({ tone: 'error', text: r.error });
+        }
+      });
+    },
+    connectGmail: (options) => {
+      if (busy) return;
+      // Free with its one inbox in use: say so here; the server would refuse it anyway.
+      if (options.chooseAccount && atInboxLimit(data?.plan ?? null)) {
+        setNotice({ tone: 'error', text: connectErrorMessage('inbox_limit') });
+        return;
+      }
+      setBusy('gmail');
+      setNotice(null);
+      void startGmailConnect(options).then((r) => {
+        if (r) {
+          setBusy(null);
+          setNotice({ tone: 'error', text: r.error });
+        }
+      });
+    },
+    disconnectGmail: (accountId, keepData) => {
+      if (busy) return;
+      setBusy(`disconnect:${accountId}`);
+      setNotice(null);
+      void disconnectInbox(accountId, keepData).then(async (r) => {
+        if (!r) await load();
+        setBusy(null);
+        setNotice(
+          r
+            ? { tone: 'error', text: r.error }
+            : {
+                tone: 'info',
+                text: keepData
+                  ? 'Inbox disconnected. What Trace found in it stays.'
+                  : 'Inbox disconnected and its data deleted.',
+              },
+        );
+      });
+    },
+    signOut: () => void signOut(),
+    reportCancelled: (subscriptionId) => {
+      if (busy) return;
+      setBusy(`cancel:${subscriptionId}`);
+      setNotice(null);
+      void reportCancelled(subscriptionId).then(async (r) => {
+        if (!r) await load();
+        setBusy(null);
+        setNotice(
+          r
+            ? { tone: 'error', text: r.error }
+            : { tone: 'info', text: 'Noted. Trace marks it cancelled when the provider’s email arrives.' },
+        );
+      });
+    },
+    alerts: {
+      // Shown at once; the server's answer replaces it on the reload.
+      read: (ids) => {
+        setData((d) =>
+          d?.alerts
+            ? { ...d, alerts: d.alerts.map((a) => (ids === 'all' || ids.includes(a.id) ? { ...a, read: true } : a)) }
+            : d,
+        );
+        void markAlertsRead(ids).catch(() => setNotice({ tone: 'error', text: 'Alerts not updated. Try again.' })).finally(() => void load());
+      },
+      opened: (ids) => {
+        setData((d) => (d?.alerts ? { ...d, alerts: d.alerts.map((a) => (ids.includes(a.id) ? { ...a, read: true } : a)) } : d));
+        void markAlertsOpened(ids).catch(() => null);
+      },
+      dismiss: (ids) => {
+        setData((d) => (d?.alerts ? { ...d, alerts: d.alerts.filter((a) => !ids.includes(a.id)) } : d));
+        void dismissAlerts(ids).catch(() => setNotice({ tone: 'error', text: 'Alert not removed. Try again.' })).finally(() => void load());
+      },
+    },
+    selectInbox: (id) => {
+      inboxRef.current = id;
+      setSelectedInbox(id);
+      void load();
+    },
+    retry: () => void load(),
+    dismissNotice: () => setNotice(null),
+  };
+
+  let state: DashState;
+  if (!supabase) state = { kind: 'not-configured' };
+  else if (user === undefined) state = { kind: 'loading' };
+  else if (user === null) state = { kind: 'signed-out' };
+  else if (!data)
+    state = failed || offline ? { kind: 'error', user, offline } : { kind: 'loading' };
+  else
+    state = {
+      kind: 'ready',
+      user,
+      data,
+      selectedInbox,
+      sync: offline ? { state: 'offline' } : loading ? { state: 'syncing' } : { state: 'synced', at: data.at },
+    };
+
+  return { state, busy, notice, actions };
+}

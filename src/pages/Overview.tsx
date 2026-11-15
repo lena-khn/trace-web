@@ -1,0 +1,341 @@
+import { inInbox, upcomingRenewals } from '../shared/api/data';
+import { Icon } from '../shared/components/Icon';
+import { trialEndText } from '../shared/components/TrialRow';
+import {
+  Button,
+  InboxFilter,
+  SpendingAmount,
+  UnconvertedNote,
+  amountLines,
+} from '../shared/components/ui';
+import { formatShortDate, localToday } from '../shared/lib/date';
+import { convert, formatMoney } from '../shared/lib/money';
+import { RatesNote, SavingsPanel } from '../shared/components/Savings';
+import type { ReactNode } from 'react';
+import { PageHead, ProviderLogo, RailBox, SubscriptionTable, Tile } from '../components';
+import { openSubscription, planLine } from '../format';
+import { daysText, daysUntil } from '../data';
+import { groupOf, monthlyIn, sortSubs } from '../list';
+import { routeHref } from '../route';
+import type { DashActions, DashState } from '../useDashboard';
+
+type Ready = Extract<DashState, { kind: 'ready' }>;
+
+/** Rows in the Overview's table; the Subscriptions page has them all. */
+const TABLE_ROWS = 8;
+const LARGEST = 5;
+const TRIALS_IN_PANEL = 3;
+
+/** The Overview: the main column and its right panel. Everything comes from the server's data. */
+export function Overview({
+  state,
+  actions,
+  busy = null,
+}: {
+  state: Ready;
+  actions: DashActions;
+  busy?: string | null;
+}): {
+  main: ReactNode;
+  rail?: ReactNode;
+} {
+  const { data } = state;
+  const inbox = state.selectedInbox;
+  const today = localToday();
+  const display = data.spending?.monthly.currency ?? null;
+
+  if (data.accounts.length === 0 && data.subscriptions.length === 0) {
+    return {
+      main: (
+        <>
+          <PageHead title="Overview" />
+          <div className="hero rise">
+            <h2 className="display">Connect Gmail</h2>
+            <p className="body">
+              Trace looks for receipts, renewals and trials in your inbox. Your monthly total appears here once
+              Trace finds a subscription.
+            </p>
+          </div>
+          <div>
+            <Button
+              variant="light"
+              busy={busy === 'gmail'}
+              onClick={() => actions.connectGmail({ loginHint: state.user.email })}
+            >
+              <Icon name="mail" size={16} /> Connect Gmail
+            </Button>
+          </div>
+        </>
+      ),
+    };
+  }
+
+  // Only verified, still-running rows are subscriptions here, as on the app's Home; uncertain
+  // detections never count. The total itself is the server's (get_totals_for, same inbox filter).
+  const mine = data.subscriptions.filter((s) => inInbox(s, inbox));
+  const active = sortSubs(
+    mine.filter((s) => groupOf(s) === 'active'),
+    'next',
+    today,
+    display,
+    data.rates,
+  );
+  const unconfirmed = mine.filter((s) => groupOf(s) === 'unconfirmed' && !s.ended).length;
+  const trials = data.trials.filter((t) => inbox == null || t.accountIds.includes(inbox));
+  const week = upcomingRenewals(active, today, 7);
+  const scanning = data.accounts.filter((a) => a.scanning).length;
+  const { spending } = data;
+  // Verified charges due in the next 7 days, in the display currency. A charge whose currency has no
+  // rate is counted in `left`, never guessed.
+  let weekAmount = 0;
+  let weekLeft = 0;
+  let weekApprox = false;
+  for (const s of week) {
+    const c = s.price && display ? convert(s.price, display, data.rates) : null;
+    if (!c) weekLeft += 1;
+    else {
+      weekAmount += c.amount;
+      if (s.price?.currency !== display) weekApprox = true;
+    }
+  }
+  const weekValue =
+    display && (week.length === 0 || weekLeft < week.length)
+      ? `${weekApprox ? '≈ ' : ''}${formatMoney({ amount: weekAmount, currency: display })}`
+      : '—';
+
+  const main = (
+    <>
+      <PageHead title="Overview">
+        <InboxFilter accounts={data.accounts} selected={inbox} onSelect={actions.selectInbox} />
+      </PageHead>
+
+      <div className="web-summary">
+        <div className="web-total glass rise">
+          <span className="label label--icon">
+            <Icon name="wallet" size={14} /> Monthly spending
+          </span>
+          {spending ? <SpendingAmount monthly={spending.monthly} /> : <p className="display">Total not available</p>}
+          {spending?.yearly && <p className="body">{formatMoney(spending.yearly)} a year</p>}
+          <div className="web-total__notes">
+            {spending && <UnconvertedNote count={spending.unconvertedCount} />}
+            {spending && <RatesNote rates={data.rates} display={spending.monthly.currency} subs={active} />}
+            {unconfirmed > 0 && (
+              <p className="note">
+                <Icon name="alert" size={14} />
+                <a className="link" href={routeHref({ page: 'subscriptions', show: 'unconfirmed' })}>
+                  {unconfirmed} unconfirmed
+                </a>{' '}
+                not counted
+              </p>
+            )}
+            {scanning > 0 && (
+              <p className="note">
+                <Icon name="sync" size={14} className="spin" />
+                Reading {scanning === 1 ? 'an inbox' : `${scanning} inboxes`}; more may appear.
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="web-tiles">
+          <Tile
+            label="Next 7 days"
+            value={weekValue}
+            note={`${week.length} ${week.length === 1 ? 'charge' : 'charges'}${weekLeft ? ` · ${weekLeft} not converted` : ''}`}
+            href={routeHref({ page: 'upcoming' })}
+          />
+          <Tile label="Active" value={String(active.length)} note={active.length === 1 ? 'subscription' : 'subscriptions'} />
+          <Tile label="Free trials" value={String(trials.length)} note="active" href={routeHref({ page: 'trials' })} />
+          <Tile label="Inboxes" value={String(data.accounts.length)} note="connected" href={routeHref({ page: 'accounts' })} />
+        </div>
+      </div>
+
+      <section className="section">
+        <div className="web-section-head">
+          <h2 className="section__title">
+            <Icon name="calendar" size={18} /> Next 7 days
+          </h2>
+          <a className="link" href={routeHref({ page: 'upcoming' })}>
+            All upcoming charges
+          </a>
+        </div>
+        {week.length === 0 ? (
+          <p className="body">No verified charges in the next 7 days.</p>
+        ) : (
+          <div className="web-strip">
+            {week.map((s) => {
+              const sub = active.find((a) => a.id === s.id)!;
+              return (
+                <button key={s.id} type="button" className="web-charge glass rise" onClick={() => openSubscription(s.id)}>
+                  <ProviderLogo sub={sub} />
+                  <span className="card__text">
+                    <span className="card__title">{s.provider}</span>
+                    <span className="card__sub card__sub--one-line">{planLine(sub)}</span>
+                  </span>
+                  <span className="web-charge__right">
+                    <span className="web-table__value">{amountLines(s, display, data.rates).main}</span>
+                    <span className="card__per">
+                      {formatShortDate(s.nextRenewal!)} · {daysText(daysUntil(s.nextRenewal!, today))}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="section">
+        <div className="web-section-head">
+          <h2 className="section__title">
+            <Icon name="check" size={18} /> Your subscriptions
+          </h2>
+          <a className="link" href={routeHref({ page: 'subscriptions' })}>
+            See all {data.subscriptions.length}
+          </a>
+        </div>
+        {active.length === 0 ? (
+          <p className="body">{inbox ? 'None in this inbox.' : 'No verified subscriptions yet.'}</p>
+        ) : (
+          <SubscriptionTable subs={active.slice(0, TABLE_ROWS)} data={data} />
+        )}
+      </section>
+
+      {data.savings && inbox == null && (
+        <section className="section">
+          <div className="web-section-head">
+            <h2 className="section__title">
+              <Icon name="piggy" size={18} /> Savings
+            </h2>
+            <a className="link" href={routeHref({ page: 'savings' })}>
+              History and export
+            </a>
+          </div>
+          {data.savings.provenCount + data.savings.potentialCount > 0 ? (
+            <SavingsPanel savings={data.savings} />
+          ) : (
+            <p className="body">No confirmed cancellations yet.</p>
+          )}
+        </section>
+      )}
+    </>
+  );
+
+  // Right panel: what needs a look, price increases, trials ending, the largest subscriptions.
+  const attention = data.accounts.filter((a) => a.status === 'reauth_required' || a.status === 'revoked' || a.status === 'error');
+  const awaiting = data.awaitingProof.filter((id) => mine.some((s) => s.id === id)).length;
+  const failing = mine.filter((s) => s.status === 'past_due').length;
+  const increases = data.priceIncreases.filter((p) => active.some((s) => s.id === p.subscriptionId));
+  const ending = trials
+    .filter((t) => t.endDate && t.daysLeft != null)
+    .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0))
+    .slice(0, TRIALS_IN_PANEL);
+  const largest = active
+    .map((s) => ({ s, monthly: monthlyIn(s, display, data.rates) }))
+    .filter((x): x is { s: (typeof active)[number]; monthly: number } => x.monthly != null)
+    .sort((a, b) => b.monthly - a.monthly)
+    .slice(0, LARGEST);
+
+  const rail = (
+    <>
+      <RailBox title="Needs attention" icon="alert">
+        {unconfirmed === 0 && attention.length === 0 && awaiting === 0 && failing === 0 ? (
+          <p className="body">Nothing needs a look right now.</p>
+        ) : (
+          <ul className="web-rail__list">
+            {failing > 0 && (
+              <li>
+                <a className="link web-soon" href={routeHref({ page: 'payments' })}>
+                  {failing} failing {failing === 1 ? 'payment' : 'payments'}
+                </a>
+                <span className="card__per">The renewal payment didn’t go through</span>
+              </li>
+            )}
+            {unconfirmed > 0 && (
+              <li>
+                <a className="link" href={routeHref({ page: 'subscriptions', show: 'unconfirmed' })}>
+                  {unconfirmed} unconfirmed {unconfirmed === 1 ? 'subscription' : 'subscriptions'}
+                </a>
+                <span className="card__per">Not counted until the emails confirm them</span>
+              </li>
+            )}
+            {attention.map((a) => (
+              <li key={a.id}>
+                <span className="status status--review">
+                  <Icon name="alert" size={12} /> {a.email}
+                </span>
+                <span className="card__per">
+                  {a.status === 'error' ? 'Trace can’t reach this inbox' : 'Access ended: '}
+                  {a.status !== 'error' && (
+                    <a className="link" href={routeHref({ page: 'accounts' })}>
+                      reconnect
+                    </a>
+                  )}
+                </span>
+              </li>
+            ))}
+            {awaiting > 0 && (
+              <li>
+                <span className="status status--wait">
+                  <Icon name="sync" size={12} /> {awaiting} awaiting a cancellation email
+                </span>
+                <span className="card__per">Counted as saved once the provider confirms</span>
+              </li>
+            )}
+          </ul>
+        )}
+      </RailBox>
+
+      {increases.length > 0 && (
+        <RailBox title="Price increases" icon="trendUp">
+          <ul className="web-rail__list">
+            {increases.map((p) => (
+              <li key={p.subscriptionId} className="web-rail__pair">
+                <span>
+                  <span className="card__title">{p.name}</span>
+                  <span className="card__per">
+                    {formatMoney({ amount: p.previous, currency: p.currency })} →{' '}
+                    {formatMoney({ amount: p.current, currency: p.currency })}
+                  </span>
+                </span>
+                <span className="price-up">+{p.percent}%</span>
+              </li>
+            ))}
+          </ul>
+        </RailBox>
+      )}
+
+      {ending.length > 0 && (
+        <RailBox title="Trials ending" icon="sparkle">
+          <ul className="web-rail__list">
+            {ending.map((t) => (
+              <li key={t.id}>
+                <span className="card__title">{t.name}</span>
+                <span className="card__per">{trialEndText(t)}</span>
+              </li>
+            ))}
+          </ul>
+        </RailBox>
+      )}
+
+      {largest.length > 0 && display && (
+        <RailBox title="Largest subscriptions" icon="wallet">
+          <ul className="web-rail__list">
+            {largest.map(({ s, monthly }) => (
+              <li key={s.id} className="web-rail__pair">
+                <a className="web-plain-link card__title" href={routeHref({ page: 'subscription', id: s.id })}>
+                  {s.provider}
+                </a>
+                <span className="web-table__value">
+                  {s.price?.currency === display ? '' : '≈ '}
+                  {formatMoney({ amount: monthly, currency: display })}/mo
+                </span>
+              </li>
+            ))}
+          </ul>
+        </RailBox>
+      )}
+    </>
+  );
+
+  return { main, rail };
+}

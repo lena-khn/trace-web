@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+.vercel/
+
+# Environment files: never commit real values (only .env.example)
+.env
+.env.*
+!.env.example
+
+# Keys and credentials
+keys/
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

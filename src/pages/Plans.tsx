@@ -1,0 +1,185 @@
+import { useEffect, useState } from 'react';
+import { Icon } from '../shared/components/Icon';
+import { LogoMark } from '../shared/components/ui';
+import {
+  FREE_GROUPS,
+  fetchPlanCatalog,
+  inboxHeadline,
+  paidGroups,
+  priceText,
+  yearlySaving,
+  type FeatureGroup,
+  type PlanCatalog,
+} from '../plans';
+import type { DashState } from '../useDashboard';
+
+type Ready = Extract<DashState, { kind: 'ready' }>;
+type Period = 'monthly' | 'yearly';
+
+/**
+ * Free and Paid side by side: a headline with the Monthly / Annual switch, a line about the user's
+ * current plan, then one card per plan (price, what it adds, one headline figure, grouped features)
+ * and the fine print. Prices and limits come from the server. There is no checkout yet: paying on the
+ * web waits for a payment provider, and the page says so rather than showing a button that does nothing.
+ */
+export function Plans({ state }: { state: Ready }) {
+  const plan = state.data.plan;
+  const [catalog, setCatalog] = useState<PlanCatalog | null | undefined>(undefined);
+  const [period, setPeriod] = useState<Period>('monthly');
+  useEffect(() => {
+    let live = true;
+    void fetchPlanCatalog()
+      .catch(() => null)
+      .then((c) => live && setCatalog(c));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const monthly = catalog?.web.find((p) => p.period === 'monthly');
+  const yearly = catalog?.web.find((p) => p.period === 'yearly');
+  const saving = yearlySaving(monthly, yearly);
+  const onPaid = plan?.tier === 'paid';
+  const currency = monthly?.currency ?? 'USD';
+
+  const banner = !plan
+    ? null
+    : onPaid
+      ? plan.source === 'test_override'
+        ? 'You have Paid as test access. Nothing is charged.'
+        : 'You’re on Paid.'
+      : 'You’re on Free. Paying on the web isn’t available yet; it opens once payments are set up.';
+
+  return (
+    <div className="web-pricing rise">
+      <div className="web-pricing__top">
+        <span className="web-pricing__brand" aria-hidden="true">
+          <LogoMark />
+        </span>
+        <h1 className="web-pricing__title">One plan. All of Trace.</h1>
+        <div className="web-segment" role="group" aria-label="Billing">
+          {(['monthly', 'yearly'] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              className={`web-segment__item ${period === p ? 'web-segment__item--on' : ''}`}
+              aria-pressed={period === p}
+              onClick={() => setPeriod(p)}
+            >
+              {p === 'monthly' ? 'Monthly' : 'Annual'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {banner && (
+        <div className="web-pricing__banner">
+          <Icon name="alert" size={18} />
+          <span>{banner}</span>
+        </div>
+      )}
+
+      {catalog === undefined ? (
+        <p className="body">Loading plans…</p>
+      ) : catalog === null ? (
+        <p className="body">Plans couldn’t be loaded. Try again in a moment.</p>
+      ) : (
+        <div className="web-pricing__cards">
+          <PlanCard
+            name="Free"
+            current={!onPaid}
+            price={priceText({ amountMinor: 0, currency })}
+            unit="forever"
+            lead="Our free plan:"
+            headline={inboxHeadline(catalog.maxInboxes.free)}
+            groups={FREE_GROUPS}
+          />
+          <PlanCard
+            name="Paid"
+            current={onPaid}
+            price={
+              period === 'monthly'
+                ? monthly
+                  ? priceText(monthly)
+                  : '—'
+                : yearly
+                  ? priceText(yearly)
+                  : '—'
+            }
+            unit={period === 'monthly' ? '/month' : '/year'}
+            sub={
+              period === 'yearly' && yearly
+                ? `${priceText({ amountMinor: Math.round(yearly.amountMinor / 12), currency: yearly.currency })} a month, billed yearly${saving ? ` · save ${saving}%` : ''}`
+                : saving
+                  ? `Or ${yearly ? priceText(yearly) : ''} a year: save ${saving}%`
+                  : undefined
+            }
+            lead="Everything in Free, and:"
+            headline={inboxHeadline(catalog.maxInboxes.paid)}
+            groups={paidGroups(catalog.paidFeatures)}
+          />
+        </div>
+      )}
+
+      <p className="web-pricing__fine">
+        Prices in US dollars, for the Trace Web App; the Android app’s Google Play prices are separate. Moving
+        from Paid to Free never deletes your data: inboxes over Free’s limit are kept but not read. The Chrome
+        extension stays free with one inbox you choose. What each plan includes is checked by Trace’s server.
+      </p>
+    </div>
+  );
+}
+
+function PlanCard({
+  name,
+  current,
+  price,
+  unit,
+  sub,
+  lead,
+  headline,
+  groups,
+}: {
+  name: string;
+  current: boolean;
+  price: string;
+  unit: string;
+  sub?: string;
+  lead: string;
+  headline: { big: string; small: string };
+  groups: FeatureGroup[];
+}) {
+  return (
+    <section className={`web-pricecard glass ${current ? 'web-pricecard--current' : ''}`} aria-label={`${name} plan`}>
+      <div className="web-pricecard__head">
+        <h2 className="web-pricecard__name">{name}</h2>
+        {current && <span className="tag">Your plan</span>}
+      </div>
+      <p className="web-pricecard__price">
+        {price}
+        <span className="web-pricecard__unit">{unit}</span>
+      </p>
+      {sub && <p className="card__per">{sub}</p>}
+      <p className="web-pricecard__lead">{lead}</p>
+      <p className="web-pricecard__big">{headline.big}</p>
+      <p className="web-pricecard__small">{headline.small}</p>
+      {groups.map((g) => (
+        <div key={g.title} className="web-pricecard__group">
+          <p className="web-pricecard__group-title">{g.title}</p>
+          <ul className="web-pricecard__list">
+            {g.items.map((f) => (
+              <li key={f.label} className={f.status === 'soon' ? 'web-pricecard__soon' : ''}>
+                <Icon name={f.icon} size={16} />
+                <span>
+                  {f.label}
+                  {f.status === 'soon' && <span className="tag tag--grey web-pricecard__badge">Coming</span>}
+                  {f.note && <span className="web-pricecard__note">{f.note}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}

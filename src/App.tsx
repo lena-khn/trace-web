@@ -1,0 +1,331 @@
+import { Button, Glow, InfoCard, LogoMark, Notice } from './shared/components/ui';
+import { Icon, type IconName } from './shared/components/Icon';
+import type { TraceUser } from './shared/types';
+import type { ReactNode } from 'react';
+import { planLabel, type MyPlan } from './data';
+import { groupOf } from './list';
+import { Detail } from './pages/Detail';
+import { Overview } from './pages/Overview';
+import { Subscriptions } from './pages/Subscriptions';
+import { Accounts } from './pages/Accounts';
+import { Alerts } from './pages/Alerts';
+import { Payments } from './pages/Payments';
+import { Plans } from './pages/Plans';
+import { Savings } from './pages/Savings';
+import { Trials } from './pages/Trials';
+import { Upcoming } from './pages/Upcoming';
+import { routeHref, useRoute, type Route } from './route';
+import { useDashboard, type DashActions, type DashState } from './useDashboard';
+
+type Ready = Extract<DashState, { kind: 'ready' }>;
+
+/** The pages in the menu: only ones that work with real data today. */
+/** `tab`: also in the phone's bottom bar (five fit); the others are reached from the Overview. */
+const PAGES: { route: Route; label: string; short: string; icon: IconName; tab: boolean }[] = [
+  { route: { page: 'overview' }, label: 'Overview', short: 'Overview', icon: 'wallet', tab: true },
+  { route: { page: 'subscriptions' }, label: 'Subscriptions', short: 'Subscriptions', icon: 'check', tab: true },
+  { route: { page: 'payments' }, label: 'Payments', short: 'Payments', icon: 'tag', tab: true },
+  { route: { page: 'upcoming' }, label: 'Upcoming charges', short: 'Upcoming', icon: 'calendar', tab: false },
+  { route: { page: 'trials' }, label: 'Free trials', short: 'Trials', icon: 'sparkle', tab: false },
+  { route: { page: 'alerts' }, label: 'Alerts', short: 'Alerts', icon: 'bell', tab: true },
+  { route: { page: 'accounts' }, label: 'Gmail accounts', short: 'Inboxes', icon: 'mail', tab: true },
+  { route: { page: 'savings' }, label: 'Savings', short: 'Savings', icon: 'piggy', tab: false },
+  { route: { page: 'plans' }, label: 'Plans', short: 'Plans', icon: 'piggy', tab: false },
+];
+
+export function App() {
+  const { state, busy, notice, actions } = useDashboard();
+  const route = useRoute();
+  return (
+    <>
+      {state.kind === 'ready' ? (
+        <Shell state={state} route={route} actions={actions} busy={busy} />
+      ) : (
+        <Welcome state={state} busy={busy} actions={actions} />
+      )}
+      <div className="web__notice">
+        <Notice notice={notice} onDismiss={actions.dismissNotice} />
+      </div>
+    </>
+  );
+}
+
+/* ---------- Signed out, loading, errors: one centred column ---------- */
+
+function Welcome({
+  state,
+  busy,
+  actions,
+}: {
+  state: Exclude<DashState, Ready>;
+  busy: string | null;
+  actions: DashActions;
+}) {
+  let body: ReactNode = null;
+  if (state.kind === 'not-configured')
+    body = (
+      <div className="hero rise">
+        <h1 className="display">Setup needed</h1>
+        <p className="body">
+          This build has no Trace server address. Add the Supabase settings to web/.env and build again.
+        </p>
+      </div>
+    );
+  if (state.kind === 'signed-out')
+    body = (
+      <>
+        <div className="hero rise">
+          <h1 className="display">See what your subscriptions cost.</h1>
+          <p className="body">
+            Trace finds subscriptions in your Gmail and shows what you spend, what renews next and what you
+            can cancel.
+          </p>
+        </div>
+        <div className="list">
+          <InfoCard
+            icon="inbox"
+            title="Read-only Gmail access"
+            text="Trace reads billing emails. It cannot send, delete or change your email."
+            index={1}
+          />
+          <InfoCard
+            icon="check"
+            title="Real amounts only"
+            text="Totals use amounts from your emails or ones you entered. Nothing is estimated."
+            index={2}
+          />
+          <InfoCard
+            icon="sparkle"
+            title="One Trace account"
+            text="The same subscriptions as the Trace app and the Chrome extension."
+            index={3}
+            faded
+          />
+        </div>
+        <Button variant="light" block busy={busy === 'sign-in'} onClick={actions.signIn}>
+          Sign in with Google
+        </Button>
+      </>
+    );
+  if (state.kind === 'error')
+    body = (
+      <>
+        <div className="hero rise">
+          <h1 className="display">{state.offline ? 'You’re offline' : 'Couldn’t load Trace'}</h1>
+          <p className="body">
+            {state.offline
+              ? 'Your subscriptions will load when you’re back online.'
+              : 'Trace didn’t respond. Your data is safe; try again in a moment.'}
+          </p>
+        </div>
+        <Button variant="ghost" block onClick={actions.retry}>
+          Try again
+        </Button>
+        <Button variant="ghost" small onClick={actions.signOut}>
+          Sign out
+        </Button>
+      </>
+    );
+  return (
+    <div className="surface web-welcome">
+      <Glow />
+      <header className="web-welcome__top">
+        <Brand />
+      </header>
+      <main className="web-welcome__body">{body}</main>
+    </div>
+  );
+}
+
+function Brand() {
+  return (
+    <a className="web-brand" href={routeHref({ page: 'overview' })} aria-label="Trace overview">
+      <LogoMark />
+      <span className="header__logo">Trace</span>
+    </a>
+  );
+}
+
+/* ---------- Signed in: sidebar, page, optional right panel ---------- */
+
+export function Shell({
+  state,
+  route,
+  actions,
+  busy = null,
+}: {
+  state: Ready;
+  route: Route;
+  actions: DashActions;
+  busy?: string | null;
+}) {
+  const { data } = state;
+  const counts: Partial<Record<Route['page'], number>> = {
+    subscriptions: data.subscriptions.length,
+    trials: data.trials.length,
+    accounts: data.accounts.length,
+    alerts: data.alerts?.filter((a) => !a.read).length ?? 0,
+    payments: data.subscriptions.filter((s) => s.status === 'past_due' || s.status === 'pending').length,
+  };
+  const page = pageFor(state, route, actions, busy);
+  return (
+    <div className="surface web">
+      <Glow />
+      <aside className="web-side" aria-label="Trace">
+        <Brand />
+        <nav className="web-nav" aria-label="Pages">
+          {PAGES.map((p) => (
+            <NavItem key={p.route.page} item={p} current={route} count={counts[p.route.page]} />
+          ))}
+        </nav>
+        <div className="web-side__spacer" />
+        <div className="web-side__note">
+          <Icon name="inbox" size={16} />
+          <span>Read-only Gmail access. Trace can’t send, delete or change your email.</span>
+        </div>
+        <Account user={state.user} plan={data.plan} onSignOut={actions.signOut} />
+      </aside>
+
+      <header className="web-topbar">
+        <Brand />
+        <Account user={state.user} plan={data.plan} onSignOut={actions.signOut} compact />
+      </header>
+
+      <div className={`web-body ${page.rail ? 'web-body--rail' : ''} ${page.className ?? ''}`}>
+        <main className="web-main">{page.main}</main>
+        {page.rail && <aside className="web-rail">{page.rail}</aside>}
+      </div>
+
+      <nav className="web-tabs" aria-label="Pages">
+        {PAGES.filter((p) => p.tab).map((p) => (
+          <a
+            key={p.route.page}
+            href={routeHref(p.route)}
+            className={`web-tabs__item ${isOn(p.route, route) ? 'web-tabs__item--on' : ''}`}
+            aria-current={isOn(p.route, route) ? 'page' : undefined}
+          >
+            <Icon name={p.icon} size={20} />
+            {p.short}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function pageFor(
+  state: Ready,
+  route: Route,
+  actions: DashActions,
+  busy: string | null,
+): { main: ReactNode; rail?: ReactNode; className?: string } {
+  switch (route.page) {
+    case 'overview':
+      return Overview({ state, actions, busy });
+    case 'accounts':
+      return { main: <Accounts state={state} actions={actions} busy={busy} /> };
+    case 'alerts':
+      return { main: <Alerts state={state} actions={actions} /> };
+    case 'payments':
+      return { main: <Payments state={state} /> };
+    case 'plans':
+      return { main: <Plans state={state} /> };
+    case 'savings':
+      return { main: <Savings state={state} /> };
+    case 'upcoming':
+      return { main: <Upcoming state={state} actions={actions} /> };
+    case 'trials':
+      return { main: <Trials state={state} actions={actions} /> };
+    case 'subscriptions':
+      return { main: <Subscriptions state={state} actions={actions} show={route.show} /> };
+    case 'subscription': {
+      // Wide screens: the list stays and the subscription opens beside it. Narrower: its own page.
+      const sub = state.data.subscriptions.find((s) => s.id === route.id);
+      return {
+        main: (
+          <Subscriptions
+            state={state}
+            actions={actions}
+            show={sub ? (groupOf(sub) === 'active' ? undefined : groupOf(sub)) : undefined}
+            selectedId={route.id}
+          />
+        ),
+        rail: <Detail state={state} id={route.id} actions={actions} busy={busy} />,
+        className: 'web-body--detail',
+      };
+    }
+  }
+}
+
+function isOn(item: Route, current: Route): boolean {
+  return item.page === current.page || (item.page === 'subscriptions' && current.page === 'subscription');
+}
+
+function NavItem({
+  item,
+  current,
+  count,
+}: {
+  item: (typeof PAGES)[number];
+  current: Route;
+  count?: number;
+}) {
+  const on = isOn(item.route, current);
+  return (
+    <a
+      href={routeHref(item.route)}
+      className={`web-nav__item ${on ? 'web-nav__item--on' : ''}`}
+      aria-current={on ? 'page' : undefined}
+      title={item.label}
+    >
+      <Icon name={item.icon} size={18} />
+      <span className="web-nav__label">{item.label}</span>
+      {count != null && count > 0 && (
+        <span
+          className={`web-nav__count ${item.route.page === 'alerts' || item.route.page === 'payments' ? 'web-nav__count--alert' : ''}`}
+          aria-label={item.route.page === 'alerts' ? `${count} unread` : item.route.page === 'payments' ? `${count} failing or pending` : undefined}
+        >
+          {count}
+        </span>
+      )}
+    </a>
+  );
+}
+
+function Account({
+  user,
+  plan,
+  onSignOut,
+  compact = false,
+}: {
+  user: TraceUser;
+  plan: MyPlan | null;
+  onSignOut: () => void;
+  compact?: boolean;
+}) {
+  const name = user.name ?? user.email.split('@')[0] ?? user.email;
+  const label = planLabel(plan);
+  return (
+    <div className={`web-account ${compact ? 'web-account--compact' : ''}`}>
+      <span className="avatar" aria-hidden="true">
+        {name.charAt(0).toUpperCase()}
+      </span>
+      {!compact && (
+        <span className="web-account__text">
+          <span className="card__title">{name}</span>
+          <span className="card__sub card__sub--one-line" title={user.email}>
+            {user.email}
+          </span>
+          {label && (
+            <a className="tag tag--grey web-account__plan" href={routeHref({ page: 'plans' })} title="See plans">
+              {label}
+            </a>
+          )}
+        </span>
+      )}
+      <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={onSignOut}>
+        <Icon name="signOut" size={18} />
+      </button>
+    </div>
+  );
+}

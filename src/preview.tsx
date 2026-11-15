@@ -1,0 +1,125 @@
+/*
+ * DEV-ONLY LAYOUT PREVIEW WITH SAMPLE DATA (preview.html). Not part of the build (vite builds
+ * index.html only) and never imported by the app. Every screen shows a SAMPLE DATA banner.
+ */
+import { sampleStates } from './shared/preview/samples';
+import { mount } from './shared/components/mount';
+import type { ViewState } from './shared/types';
+import './web.css';
+import { Shell } from './App';
+import { useRoute } from './route';
+import type { DashState } from './useDashboard';
+
+const readies = (Object.values(sampleStates) as ViewState[]).filter(
+  (s): s is Extract<ViewState, { kind: 'ready' }> => s.kind === 'ready',
+);
+const base = readies.reduce((a, b) => ((b.trials?.length ?? 0) + (b.savings ? 1 : 0) > (a.trials?.length ?? 0) + (a.savings ? 1 : 0) ? b : a));
+
+function daysAgo(n: number): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - n);
+  return d;
+}
+
+// ?plan=free previews the Free plan: one inbox, at its limit.
+const free = new URLSearchParams(window.location.search).get('plan') === 'free';
+const accounts = free ? base.accounts.slice(0, 1) : base.accounts;
+
+const state: Extract<DashState, { kind: 'ready' }> = {
+  kind: 'ready',
+  user: base.user,
+  selectedInbox: null,
+  sync: base.sync,
+  data: {
+    accounts,
+    spending: base.spending,
+    subscriptions: base.subscriptions.map((s, i) => ({
+      ...s,
+      ended: false,
+      logoUrl: null,
+      // SAMPLE: the third one has a failing renewal, to show the Payments page.
+      status: i === 2 ? 'past_due' : 'active',
+      lifecycle: i === 2 ? ('past_due' as const) : s.lifecycle,
+      pastDueRetrying: i === 2,
+      lastFailedAt: i === 2 ? daysAgo(2) : null,
+      nextRetryAt: i === 2 ? daysAgo(-3) : null,
+      failureReason: i === 2 ? ('insufficient_funds' as const) : null,
+    })),
+    rates: base.rates ?? null,
+    trials: readies.flatMap((r) => r.trials ?? []).filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i),
+    savings: readies.find((r) => r.savings)?.savings ?? null,
+    plan: free
+      ? { tier: 'free', source: null, maxInboxes: 1, activeInboxes: 1, heldInboxIds: [], features: [] }
+      : { tier: 'paid', source: 'test_override', maxInboxes: null, activeInboxes: accounts.length, heldInboxIds: [], features: ['renewal_alerts', 'trial_alerts', 'price_hike_alerts', 'savings_history', 'csv_export'] },
+    cardRoutes: base.cardRoutes ?? {},
+    awaitingProof: base.awaitingProof ?? [],
+    priceIncreases: readies.flatMap((r) => r.priceIncreases ?? []),
+    alerts: base.subscriptions.slice(0, 4).map((s, i) => ({
+      id: `alert-${i}`,
+      kind: ['renewal_reminder', 'payment_failed', 'price_change', 'trial_expired'][i] ?? 'renewal_reminder',
+      category: (['renewals', 'payment_problems', 'price_changes', 'trials'] as const)[i] ?? 'renewals',
+      title: [`${s.provider} renews in 3 days`, `${s.provider} payment failed`, `${s.provider} price went up`, 'Trial ended'][i] ?? '',
+      body: 'SAMPLE alert text for the layout preview.',
+      subscriptionId: s.id,
+      eventDate: s.nextRenewal,
+      read: i > 1,
+      createdAt: daysAgo(i).toISOString(),
+      priority: i === 1 ? ('high' as const) : ('normal' as const),
+      needsReview: i === 3,
+      current: null,
+    })),
+    activity: base.subscriptions
+      .filter((s) => s.price?.currency)
+      .flatMap((s, i) => [0, 1, 2].map((m) => ({
+        ids: [`${s.id}-${m}`],
+        subscriptionId: s.id,
+        name: s.provider,
+        logoUrl: null,
+        event: (m === 0 && i === 2 ? 'payment_failed' : 'payment_successful') as 'payment_failed' | 'payment_successful',
+        upcoming: false,
+        amount: s.price!.amount,
+        currency: s.price!.currency!,
+        date: daysAgo(m * 30 + i * 2 + 1),
+      })))
+      .sort((a, b) => b.date.getTime() - a.date.getTime()),
+    bankCharges: [
+      // SAMPLE bank notices: one merchant charging monthly with no subscription, one being declined.
+      ...[0, 1, 2].map((m) => ({ id: `b-h${m}`, kind: 'succeeded' as const, merchant: 'Higgsfield Inc', domain: null, amountRaw: 'Rs.13,136.65', amount: 13136.65, currency: null, at: daysAgo(m * 30 + 5).toISOString(), accountId: null, subscriptionId: null })),
+      ...[0, 1].map((m) => ({ id: `b-c${m}`, kind: 'declined' as const, merchant: 'Cursor', domain: 'cursor.com', amountRaw: 'Rs.18,324.45', amount: 18324.45, currency: null, at: daysAgo(m * 3 + 1).toISOString(), accountId: null, subscriptionId: null })),
+      { id: 'b-c9', kind: 'succeeded' as const, merchant: 'Cursor', domain: 'cursor.com', amountRaw: 'Rs.18,321.12', amount: 18321.12, currency: 'PKR', at: daysAgo(40).toISOString(), accountId: null, subscriptionId: null },
+      { id: 'b-g1', kind: 'one_time' as const, merchant: 'Bookshop', domain: null, amountRaw: 'Rs.4,198.00', amount: 4198, currency: 'PKR', at: daysAgo(20).toISOString(), accountId: null, subscriptionId: null },
+    ],
+    at: new Date().toISOString(),
+  },
+};
+
+const noop = () => {};
+
+function Preview() {
+  const route = useRoute();
+  return (
+    <>
+      <div style={{ position: 'fixed', zIndex: 9, top: 0, right: 0, background: '#e5383b', color: '#fff', padding: '2px 10px', fontWeight: 700 }}>
+        SAMPLE DATA · layout preview
+      </div>
+      <Shell
+        state={state}
+        route={route}
+        actions={{
+          signIn: noop,
+          signOut: noop,
+          connectGmail: noop,
+          disconnectGmail: noop,
+          reportCancelled: noop,
+          alerts: { read: noop, opened: noop, dismiss: noop },
+          selectInbox: noop,
+          retry: noop,
+          dismissNotice: noop,
+        }}
+      />
+    </>
+  );
+}
+
+mount(<Preview />);
