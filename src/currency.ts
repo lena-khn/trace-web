@@ -246,19 +246,6 @@ export async function fetchDisplayCurrency(): Promise<string> {
   return typeof code === 'string' && /^[A-Z]{3}$/.test(code) ? code : DEFAULT_CURRENCY;
 }
 
-/** Plain words for where the rates came from ("fawazahmed0 currency-api (jsDelivr)"). */
-export function rateSourceName(source: string | null | undefined): string {
-  if (!source) return 'Unknown source';
-  if (source.includes('fawazahmed0') || source.includes('currency-api'))
-    return source.includes('pages.dev')
-      ? 'fawazahmed0 currency-api (Cloudflare mirror)'
-      : 'fawazahmed0 currency-api (jsDelivr)';
-  try {
-    return new URL(source).hostname;
-  } catch {
-    return source;
-  }
-}
 
 /** Units of `to` for one unit of `from`, or null when either rate is missing. */
 export function rateBetween(from: string, to: string, rates: Rates | null): number | null {
@@ -277,20 +264,4 @@ export function rateText(from: string, to: string, rates: Rates | null): string 
     minimumSignificantDigits: rate >= 1 ? 1 : 4,
   }).format(rate);
   return `1 ${from} = ${n} ${to}`;
-}
-
-/**
- * The rates in use: one line per currency the user is billed in (other than the display currency),
- * most used first, each "1 USD = 0.92 EUR", or null when Trace has no rate for it.
- */
-export function ratesInUse(
-  billed: (string | null | undefined)[],
-  display: string,
-  rates: Rates | null,
-): { from: string; text: string | null }[] {
-  const counts = new Map<string, number>();
-  for (const c of billed) if (c && c !== display) counts.set(c, (counts.get(c) ?? 0) + 1);
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([from]) => ({ from, text: rateText(from, display, rates) }));
 }

@@ -22,7 +22,6 @@ import {
   fetchDisplayCurrency,
   rateBetween,
   rateText,
-  ratesInUse,
   ratesNeedRefresh,
   savingsIn,
   searchCurrencies,
@@ -230,18 +229,13 @@ describe('changing currency', () => {
 });
 
 describe('exchange rates shown', () => {
-  it('states each rate in use, to the display currency, and never invents one', () => {
+  it('states a rate to the display currency, and never invents one', () => {
     expect(rateBetween('USD', 'EUR', rates)).toBeCloseTo(0.9);
     expect(rateBetween('PKR', 'EUR', rates)).toBeCloseTo(0.9 / 280);
     expect(rateBetween('JPY', 'EUR', rates)).toBeNull();
     expect(rateText('USD', 'EUR', rates)).toBe('1 USD = 0.9000 EUR');
     expect(rateText('EUR', 'PKR', rates)).toBe('1 EUR = 311.111 PKR');
     expect(rateText('JPY', 'EUR', rates)).toBeNull();
-    expect(ratesInUse(['USD', 'PKR', 'USD', 'EUR', null, 'JPY'], 'EUR', rates)).toEqual([
-      { from: 'USD', text: '1 USD = 0.9000 EUR' },
-      { from: 'JPY', text: null },
-      { from: 'PKR', text: '1 PKR = 0.003214 EUR' },
-    ]);
   });
 
   it('reloads when the backend saves new rates (Realtime on exchange_rates)', () => {

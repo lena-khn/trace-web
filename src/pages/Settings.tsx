@@ -1,13 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '../shared/components/Icon';
-import { formatShortDate } from '../shared/lib/date';
 import { PageHead } from '../components';
 import {
   currencyName,
   currencyOptions,
   currencySymbol,
-  rateSourceName,
-  ratesInUse,
   searchCurrencies,
 } from '../currency';
 import type { DashActions, DashState } from '../useDashboard';
@@ -32,18 +29,7 @@ export function Settings({
   const options = useMemo(() => currencyOptions(data.rates), [data.rates]);
   const shown = searchCurrencies(options, query);
   const current = data.currency;
-  const rates = data.rates;
   const saving = busy === 'currency';
-  // Every currency the user is billed in: subscriptions, charges and bank emails.
-  const inUse = ratesInUse(
-    [
-      ...data.subscriptions.map((s) => s.price?.currency),
-      ...(data.activity ?? []).map((a) => a.currency),
-      ...(data.bankCharges ?? []).map((c) => c.currency),
-    ],
-    current,
-    rates,
-  );
 
   return (
     <>
@@ -114,53 +100,6 @@ export function Settings({
             })}
           </ul>
         )}
-      </section>
-
-      <section className="section" aria-labelledby="rates-title">
-        <h2 className="section__title" id="rates-title">
-          <Icon name="sync" size={18} /> Exchange rates
-        </h2>
-        {inUse.length > 0 && (
-          <>
-            <h3 className="label">Rates in use, to {current}</h3>
-            <dl className="web-facts glass" aria-label={`Exchange rates to ${current}`}>
-              {inUse.map((r) => (
-                <div key={r.from} className="web-facts__row">
-                  <dt className="label">
-                    {currencyName(r.from) ?? r.from} · {r.from}
-                  </dt>
-                  <dd className="body">{r.text ?? `No rate right now: ${r.from} amounts stay as billed`}</dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        )}
-        <dl className="web-facts glass">
-          <div className="web-facts__row">
-            <dt className="label">Source</dt>
-            <dd className="body">{rates ? rateSourceName(rates.source) : 'Not loaded'}</dd>
-          </div>
-          <div className="web-facts__row">
-            <dt className="label">Rates published</dt>
-            <dd className="body">{rates?.rateDate ? formatShortDate(rates.rateDate) : 'Not loaded'}</dd>
-          </div>
-          <div className="web-facts__row">
-            <dt className="label">Saved in Trace</dt>
-            <dd className="body">
-              {rates?.fetchedAt
-                ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
-                    new Date(rates.fetchedAt),
-                  )
-                : 'Not known'}
-            </dd>
-          </div>
-        </dl>
-        <p className="note">
-          <Icon name="alert" size={14} />
-          Trace checks for new rates every hour and updates this page as soon as they change. The source
-          publishes new rates once a day. Converted amounts are estimates at the latest rate, for past charges and savings too (not the rate on
-          the day they were charged). An amount with no rate is shown as billed and left out of totals.
-        </p>
       </section>
     </>
   );
