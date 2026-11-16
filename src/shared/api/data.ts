@@ -113,14 +113,21 @@ export function toSummary(row: TotalsRow | undefined): SpendingSummary | null {
 }
 
 /**
- * The app's Home total per month: all inboxes and hand-added subscriptions, or only what one inbox
- * found (each subscription counted once, as in the app's inbox filter).
+ * The app's Home total per month: every connected inbox and hand-added subscriptions, or only what
+ * one inbox found (each subscription counted once, as in the app's inbox filter). Pass the connected
+ * inboxes' ids so subscriptions found only by a disconnected inbox are left out; without them the
+ * total covers every inbox the account ever had.
  */
 export async function fetchSpending(
   inboxId: string | null = null,
+  connectedIds?: string[],
 ): Promise<SpendingSummary | null> {
   if (!supabase) throw new Error('not_configured');
-  const scope = { p_account_ids: inboxId ? [inboxId] : null, p_manual: inboxId ? false : null };
+  const scope = inboxId
+    ? { p_account_ids: [inboxId], p_manual: false }
+    : connectedIds
+      ? { p_account_ids: connectedIds, p_manual: true }
+      : { p_account_ids: null, p_manual: null };
   const [monthly, yearly] = await Promise.all([
     supabase.rpc('get_totals_for', { p_period: 'monthly', ...scope }),
     supabase.rpc('get_totals_for', { p_period: 'yearly', ...scope }),
@@ -389,6 +396,18 @@ export function withSources(
     const match = accounts.find((a) => a.email.trim().toLowerCase() === email);
     return { ...s, accountIds: match ? [match.id] : [] };
   });
+}
+
+/**
+ * Whether a subscription is still backed by a connected inbox: hand-added ones always are; found
+ * ones only while at least one inbox that found them is connected. Subscriptions from disconnected
+ * inboxes stay in the database (they come back on reconnecting) but aren't shown or counted.
+ */
+export function fromConnectedInbox(
+  sub: Pick<Subscription, 'accountIds' | 'manual'>,
+  connectedIds: ReadonlySet<string>,
+): boolean {
+  return sub.manual || (sub.accountIds ?? []).some((id) => connectedIds.has(id));
 }
 
 /** Whether a subscription belongs to the selected inbox (null: every inbox, hand-added included). */

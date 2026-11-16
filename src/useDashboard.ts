@@ -8,6 +8,7 @@ import {
   fetchSpending,
   fetchSubscriptionSources,
   withSources,
+  fromConnectedInbox,
   type PriceIncrease,
   type Savings,
 } from './shared/api/data';
@@ -190,6 +191,8 @@ export function useDashboard(): {
     const inbox = inboxRef.current;
     setLoading(true);
     try {
+      // Inboxes first: the total counts only connected inboxes (plus hand-added subscriptions).
+      const accountsLoad = fetchAccounts();
       const [
         accounts,
         spending,
@@ -207,8 +210,8 @@ export function useDashboard(): {
         bankCharges,
       ] = await withTimeout(
         Promise.all([
-          fetchAccounts(),
-          fetchSpending(inbox),
+          accountsLoad,
+          accountsLoad.then((list) => fetchSpending(inbox, list.map((a) => a.id))),
           fetchAllSubscriptions(),
           fetchSubscriptionSources().catch(() => new Map<string, string[]>()),
           fetchRates(),
@@ -226,7 +229,12 @@ export function useDashboard(): {
         'load',
       );
       if (id !== loadId.current) return;
-      const withInboxes = withSources(rows, sources, accounts) as WebSubscription[];
+      // Subscriptions found only by a disconnected inbox are kept in the database but not shown.
+      const connected = new Set(accounts.map((a) => a.id));
+      const withInboxes = (withSources(rows, sources, accounts) as WebSubscription[]).filter((s) =>
+        fromConnectedInbox(s, connected),
+      );
+      const shownIds = new Set(withInboxes.map((s) => s.id));
       if (inbox && !accounts.some((a) => a.id === inbox)) {
         inboxRef.current = null;
         setSelectedInbox(null);
@@ -236,12 +244,12 @@ export function useDashboard(): {
         spending,
         subscriptions: withInboxes,
         rates,
-        trials,
+        trials: trials.filter((t) => t.accountIds.length === 0 || t.accountIds.some((a) => connected.has(a))),
         savings,
         plan,
         cardRoutes,
         awaitingProof,
-        priceIncreases,
+        priceIncreases: priceIncreases.filter((p) => shownIds.has(p.subscriptionId)),
         alerts,
         activity,
         bankCharges,
