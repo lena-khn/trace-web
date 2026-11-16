@@ -18,7 +18,9 @@ import { Trials } from './pages/Trials';
 import { Upcoming } from './pages/Upcoming';
 import { routeHref, useRoute, type Route } from './route';
 import { differentAccounts, type ExtensionUser } from './extension';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { recordAcceptance, resolveLegalStatus, type LegalStatus } from './legal';
+import { CONSENT_NEEDED, ConsentBox, LegalLinks } from './LegalLinks';
 import { useDashboard, type DashActions, type DashState } from './useDashboard';
 import { ProPrompts } from './ProPrompt';
 
@@ -42,9 +44,26 @@ const PAGES: { route: Route; label: string; short: string; icon: IconName; tab: 
 export function App() {
   const { state, busy, notice, actions, extension } = useDashboard();
   const route = useRoute();
+  const userId = state.kind === 'ready' ? state.user.email : null;
+  const [legal, setLegal] = useState<{ user: string; status: LegalStatus } | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    void resolveLegalStatus().then((status) => live && setLegal({ user: userId, status }));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
+  const legalNeeded = userId != null && legal?.user === userId && legal.status === 'needed';
   return (
     <>
-      {route.page === 'reset-password' && state.kind === 'ready' ? (
+      {legalNeeded && state.kind === 'ready' ? (
+        <LegalGate
+          email={state.user.email}
+          onAccepted={() => setLegal({ user: state.user.email, status: 'accepted' })}
+          onSignOut={actions.signOut}
+        />
+      ) : route.page === 'reset-password' && state.kind === 'ready' ? (
         <ResetPassword email={state.user.email} onDone={() => (window.location.hash = routeHref({ page: 'overview' }))} />
       ) : state.kind === 'ready' ? (
         <Shell state={state} route={route} actions={actions} busy={busy} extension={extension} />
@@ -114,6 +133,53 @@ function Welcome({
   );
 }
 
+/** Shown once to an account that hasn't accepted the current Terms and Privacy Policy. */
+function LegalGate({ email, onAccepted, onSignOut }: { email: string; onAccepted: () => void; onSignOut: () => void }) {
+  const [agreed, setAgreed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const accept = async () => {
+    if (!agreed) return setError(CONSENT_NEEDED);
+    setSaving(true);
+    const ok = await recordAcceptance('web_gate');
+    setSaving(false);
+    if (ok) onAccepted();
+    else setError('Couldn’t save that. Check your connection and try again.');
+  };
+  return (
+    <div className="surface web-welcome">
+      <Glow />
+      <header className="web-welcome__top">
+        <Brand />
+      </header>
+      <main className="web-welcome__body">
+        <div className="hero rise">
+          <h1 className="display">Before you continue</h1>
+          <p className="body">
+            Trace has Terms and Conditions, a Privacy Policy and a Refund Policy. Please read them and agree to
+            continue as {email}.
+          </p>
+        </div>
+        <ConsentBox
+          checked={agreed}
+          onChange={(v) => {
+            setAgreed(v);
+            if (v) setError(null);
+          }}
+          error={error}
+        />
+        <Button variant="light" block busy={saving} onClick={() => void accept()}>
+          Continue
+        </Button>
+        <Button variant="ghost" small onClick={onSignOut}>
+          Sign out
+        </Button>
+        <LegalLinks support />
+      </main>
+    </div>
+  );
+}
+
 function Brand() {
   return (
     <a className="web-brand" href={routeHref({ page: 'overview' })} aria-label="Trace overview">
@@ -165,6 +231,7 @@ export function Shell({
           <Icon name="inbox" size={16} />
           <span>Read-only Gmail access. Trace can’t send, delete or change your email.</span>
         </div>
+        <LegalLinks className="web-side__legal" />
         <Account user={state.user} plan={data.plan} currency={data.currency} onSignOut={actions.signOut} />
       </aside>
 

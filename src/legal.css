@@ -1,0 +1,282 @@
+/*
+ * The legal pages (privacy.html, refunds.html, terms.html): plain HTML that reads without
+ * JavaScript, so Paddle, Google and the Chrome Web Store reviewers (and their crawlers) see the
+ * text. Same tokens, fonts, glow and glass as the Web App; nothing here sets its own colour or size.
+ */
+@import './shared/styles/app.css';
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.legal {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.legal .glow {
+  position: fixed;
+}
+
+.legal-top {
+  width: 100%;
+  max-width: var(--legal-max);
+  margin: 0 auto;
+  padding: var(--gap-l) var(--gutter);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--gap-m);
+}
+
+.legal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-s);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.legal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-xs);
+  padding: var(--gap-xs);
+  border-radius: var(--radius-pill);
+}
+
+.legal-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--button-small);
+  padding: 0 var(--gap-m);
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.legal-tabs a:hover {
+  color: var(--text);
+}
+
+.legal-tabs a[aria-current='page'] {
+  background: var(--light);
+  color: var(--on-light);
+}
+
+.legal-main {
+  width: 100%;
+  max-width: var(--legal-max);
+  margin: 0 auto;
+  padding: var(--gap-l) var(--gutter) var(--gap-xl);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-xl);
+  flex: 1;
+}
+
+.legal-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  max-width: var(--legal-text);
+}
+
+.legal-head .display {
+  overflow-wrap: anywhere;
+}
+
+.legal-meta {
+  color: var(--text-3);
+  font-size: var(--fs-small);
+}
+
+.legal-toc {
+  border-radius: var(--radius-card);
+  padding: var(--gap-l);
+  align-self: start;
+}
+
+.legal-toc h2 {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: var(--gap-m);
+}
+
+.legal-toc ol {
+  margin: 0;
+  padding: 0 0 0 var(--gap-l);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  color: var(--text-3);
+  font-size: var(--fs-small);
+}
+
+.legal-toc a {
+  color: var(--text-2);
+  text-decoration: none;
+  line-height: 1.4;
+}
+
+.legal-toc a:hover {
+  color: var(--text);
+}
+
+.legal-text {
+  max-width: var(--legal-text);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xl);
+  min-width: 0;
+}
+
+.legal-text section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-m);
+  scroll-margin-top: var(--gap-l);
+}
+
+.legal-text h2 {
+  font-size: var(--fs-section);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.legal-text h3 {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  margin-top: var(--gap-s);
+}
+
+.legal-text p,
+.legal-text li,
+.legal-text td,
+.legal-text th {
+  color: var(--text-2);
+  font-size: var(--fs-title);
+  line-height: 1.65;
+}
+
+.legal-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.legal-text ul {
+  margin: 0;
+  padding-left: var(--gap-l);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+}
+
+.legal-text a,
+.legal-foot a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--glass-border-strong);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+
+.legal-text a:hover,
+.legal-foot a:hover {
+  text-decoration-color: var(--text);
+}
+
+.legal-callout {
+  border-radius: var(--radius-bar);
+  padding: var(--gap-l);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+}
+
+.legal-callout--red {
+  border-color: var(--red-border);
+  background: var(--red-soft);
+}
+
+.legal-table {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-bar);
+}
+
+.legal-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.legal-table th,
+.legal-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--gap-m);
+  border-bottom: 1px solid var(--divider);
+}
+
+.legal-table th {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.legal-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.legal-foot {
+  border-top: 1px solid var(--divider);
+}
+
+.legal-foot__inner {
+  width: 100%;
+  max-width: var(--legal-max);
+  margin: 0 auto;
+  padding: var(--gap-l) var(--gutter) var(--gap-xl);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--gap-m);
+  color: var(--text-3);
+  font-size: var(--fs-small);
+}
+
+.legal-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-l);
+}
+
+@media (min-width: 900px) {
+  .legal-main {
+    grid-template-columns: var(--legal-toc) minmax(0, 1fr);
+    column-gap: var(--gap-xl);
+  }
+
+  .legal-head {
+    grid-column: 1 / -1;
+  }
+
+  .legal-toc {
+    position: sticky;
+    top: var(--gap-l);
+    max-height: calc(100vh - var(--gap-l) * 2);
+    overflow-y: auto;
+  }
+}

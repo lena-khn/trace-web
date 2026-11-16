@@ -19,7 +19,16 @@ export default defineConfig({
     outDir: resolve(here, 'dist'),
     emptyOutDir: true,
     target: 'es2022',
-    rollupOptions: { input: { main: resolve(here, 'index.html') } },
+    // The legal pages are plain HTML (readable without JavaScript, by people and crawlers);
+    // Vercel's cleanUrls serves privacy.html at /privacy, refunds.html at /refunds, terms.html at /terms.
+    rollupOptions: {
+      input: {
+        main: resolve(here, 'index.html'),
+        privacy: resolve(here, 'privacy.html'),
+        refunds: resolve(here, 'refunds.html'),
+        terms: resolve(here, 'terms.html'),
+      },
+    },
   },
   test: {
     root: here,

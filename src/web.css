@@ -1845,3 +1845,68 @@ a.web-account__plan:hover {
 .web-cancel__error {
   color: var(--red);
 }
+
+/* ---------- Legal: consent box, link rows (sign-in, sidebar, Settings, gate) ---------- */
+
+.consent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+}
+
+.consent__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-s);
+  cursor: pointer;
+}
+
+.consent__box {
+  flex: none;
+  width: var(--consent-box);
+  height: var(--consent-box);
+  margin: 1px 0 0;
+  accent-color: var(--red);
+  cursor: pointer;
+}
+
+.consent__text {
+  color: var(--text-2);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+
+.consent__text a,
+.legal-links a,
+.web-pricecard__fine a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap-xs) var(--gap-m);
+  font-size: var(--fs-small);
+}
+
+.legal-links a {
+  color: var(--text-2);
+}
+
+.legal-links a:hover,
+.consent__text a:hover,
+.web-pricecard__fine a:hover {
+  color: var(--text);
+}
+
+.web-side__legal {
+  justify-content: flex-start;
+  padding: 0 var(--gap-m);
+}
+
+.web-settings__legal {
+  justify-content: flex-start;
+}

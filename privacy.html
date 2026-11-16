@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050505" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="darkreader-lock" />
+    <meta name="description" content="How Trace collects, uses, stores, shares and deletes personal information, including Gmail data." />
+    <link rel="icon" type="image/png" href="/icons/icon32.png" />
+    <link rel="canonical" href="https://tracemoney.app/privacy" />
+    <link rel="stylesheet" href="/src/legal.css" />
+    <title>Privacy Policy · Trace</title>
+  </head>
+  <body>
+    <div class="surface legal">
+      <div class="glow" aria-hidden="true"></div>
+      <header class="legal-top">
+        <a class="legal-brand" href="/" aria-label="Trace home">
+          <img class="logo-mark" src="/icons/logo.svg" alt="" aria-hidden="true" />
+          <span class="header__logo">Trace</span>
+        </a>
+        <nav class="legal-tabs glass" aria-label="Legal">
+          <a href="/privacy" aria-current="page">Privacy</a>
+          <a href="/refunds">Refunds</a>
+          <a href="/terms">Terms</a>
+        </nav>
+      </header>
+
+      <main class="legal-main">
+        <div class="legal-head">
+          <h1 class="display">Privacy Policy</h1>
+          <p class="legal-meta">Effective and last updated: 17 November 2026 · Version 2026-11-17</p>
+          <p class="body">
+            This policy explains what information Trace collects, why, how long we keep it, who we share it with,
+            and the choices you have. It covers the Trace Web App at tracemoney.app, the Trace Android app and the
+            Trace Chrome extension (together, “Trace”).
+          </p>
+        </div>
+
+        <nav class="legal-toc glass" aria-labelledby="toc-title">
+          <h2 id="toc-title">Contents</h2>
+          <ol>
+            <li><a href="#who">Who we are</a></li>
+            <li><a href="#summary">The short version</a></li>
+            <li><a href="#collect">Information we collect</a></li>
+            <li><a href="#gmail">Gmail and Google data</a></li>
+            <li><a href="#use">How we use information</a></li>
+            <li><a href="#legal-bases">Legal bases</a></li>
+            <li><a href="#sharing">Service providers and sharing</a></li>
+            <li><a href="#storage">Cookies and browser storage</a></li>
+            <li><a href="#retention">How long we keep data</a></li>
+            <li><a href="#deletion">Disconnecting and deleting</a></li>
+            <li><a href="#security">Security</a></li>
+            <li><a href="#transfers">International transfers</a></li>
+            <li><a href="#rights">Your rights</a></li>
+            <li><a href="#children">Children</a></li>
+            <li><a href="#changes">Changes to this policy</a></li>
+            <li><a href="#contact">Contact</a></li>
+          </ol>
+        </nav>
+
+        <article class="legal-text">
+          <section id="who">
+            <h2>1. Who we are</h2>
+            <p>
+              Trace is a subscription-management service. It finds subscriptions and recurring payments in the Gmail
+              inboxes you choose to connect, shows what they cost and when they renew, reminds you before charges and
+              trial endings, and helps you find the right way to cancel. Trace is operated by Trace (“Trace”, “we” and
+              “us”), which is responsible for your personal information as described here.
+            </p>
+            <p>
+              Questions or requests about privacy: <a href="mailto:support@tracemoney.app">support@tracemoney.app</a>.
+            </p>
+          </section>
+
+          <section id="summary">
+            <h2>2. The short version</h2>
+            <div class="legal-callout glass">
+              <ul>
+                <li>Trace asks for <strong>read-only</strong> Gmail access. It cannot send, delete or change your email.</li>
+                <li>The permission lets Trace read your mailbox. Trace uses it to search for billing emails and read those messages.</li>
+                <li>Email bodies, previews and attachments are processed in memory and <strong>never stored</strong>. We keep only the subscription facts we extract, such as the merchant, plan, amount and dates.</li>
+                <li>No email content is sent to any AI provider. Google data is never sold, never used for advertising and never used to train AI models.</li>
+                <li>Card payments are handled by Paddle (web) and Google Play (Android). Trace never sees or stores your card number.</li>
+                <li>You can disconnect an inbox, delete its data, or delete your whole account at any time.</li>
+              </ul>
+            </div>
+          </section>
+
+          <section id="collect">
+            <h2>3. Information we collect</h2>
+            <h3>Account information</h3>
+            <ul>
+              <li><strong>Sign-in details:</strong> your email address and, if you sign in with Google, your Google account ID, name and profile picture as provided by Google. If you create an account with an email address and password, the password is stored only as a secure hash by our sign-in provider; we never see it.</li>
+              <li><strong>Profile and settings:</strong> username, avatar choice, display currency, time zone (so reminders arrive at your local time), notification preferences and your Trace plan.</li>
+              <li><strong>Legal acceptance:</strong> the version of the Terms and this policy you accepted, when, and where (for example the Web App sign-in page).</li>
+            </ul>
+            <h3>Connected Gmail accounts</h3>
+            <ul>
+              <li>The connected Gmail address, its Google account ID, the permissions you granted, connection status and sync position.</li>
+              <li>A Gmail refresh token, which lets Trace check for new billing emails. It is encrypted and stored in a secure vault (see <a href="#security">Security</a>).</li>
+            </ul>
+            <h3>Information extracted from billing emails</h3>
+            <ul>
+              <li><strong>Subscription facts:</strong> merchant name and website domain, payment platform, plan name, amount and currency, billing interval, renewal, trial-end, access-until and due dates, payment status and failure reason, refunds, and receipt or order numbers.</li>
+              <li><strong>Records of matched emails:</strong> for each email Trace matched, the Gmail message and thread IDs, the date, the sender’s domain (for example netflix.com) and Trace’s verdict. These let later syncs skip emails already read. For matched emails that turn out not to be about a subscription, we keep only the verdict and, if one was found, an amount and currency, with no merchant, person, plan or dates.</li>
+              <li><strong>Cancellation tracking:</strong> when you tell Trace you are cancelling, we record the request date and look for the merchant’s confirmation. For matching emails we keep the sender domain, the subject line (at most 200 characters) and the stated end date or charge.</li>
+            </ul>
+            <h3>Information you add</h3>
+            <ul>
+              <li>Subscriptions you add or edit by hand, your corrections and review decisions, cancellations you confirm, and the savings Trace calculates from them.</li>
+            </ul>
+            <h3>Payments and plan status</h3>
+            <ul>
+              <li><strong>Web (Paddle):</strong> Paddle is the merchant of record and collects your payment details, billing address and tax information directly. Trace receives your Paddle customer and subscription IDs, the price and billing period, status (for example active, past due or cancelled), period end, scheduled cancellation and a log of Paddle’s billing events. We never receive your card number.</li>
+              <li><strong>Android (Google Play):</strong> the product, status, expiry and a one-way hash of the purchase token (never the token itself).</li>
+            </ul>
+            <h3>Notifications</h3>
+            <ul>
+              <li>The text of reminders and alerts we create for you (for example “Netflix renews tomorrow, 15.49 USD”), their type and delivery status.</li>
+              <li>On Android, a push token that identifies the app installation for delivery.</li>
+            </ul>
+            <h3>Usage, device and diagnostic information</h3>
+            <ul>
+              <li><strong>Product analytics (first-party only):</strong> events such as signing up, connecting an inbox, a scan finishing, opening the extension, clicking Cancel or Review, viewing a Pro feature or an error code, with the time, platform, app version and Trace’s internal IDs. The Chrome extension also stores a random installation ID so installs before sign-in can be counted. These events never include email addresses, email subjects or text, tokens or passwords. We do not use any third-party analytics or advertising service.</li>
+              <li><strong>Server and hosting logs:</strong> our hosting and database providers record technical request data such as IP address, browser user agent, time and the page or function requested, for security and reliability. Our own function logs contain error codes and counts, never email content or tokens.</li>
+            </ul>
+            <h3>Messages you send us</h3>
+            <ul>
+              <li>If you email support, we keep the message and our reply so we can help you.</li>
+            </ul>
+          </section>
+
+          <section id="gmail">
+            <h2>4. Gmail and Google data</h2>
+            <h3>What Trace asks Google for</h3>
+            <div class="legal-table glass">
+              <table>
+                <thead>
+                  <tr><th scope="col">Permission</th><th scope="col">Why</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>openid</code>, <code>email</code>, <code>profile</code></td>
+                    <td>To sign you in with Google and to know which Gmail account you connected.</td>
+                  </tr>
+                  <tr>
+                    <td><code>https://www.googleapis.com/auth/gmail.readonly</code></td>
+                    <td>To search the connected mailbox for billing emails (receipts, invoices, renewal and trial notices, failed payments, cancellation confirmations) and read those messages so Trace can find your subscriptions.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Google treats <code>gmail.readonly</code> as a restricted permission: it allows reading every message and
+              setting in the mailbox. It does <strong>not</strong> allow sending, deleting, labelling or changing
+              anything, and Trace does none of those things. There is no narrower Google permission that lets Trace read
+              the body of a receipt, which is often where the price and renewal date are.
+            </p>
+            <h3>How Trace processes email</h3>
+            <ul>
+              <li><strong>Searching:</strong> Trace asks Gmail for messages that match billing words, billing senders and currency terms. It looks back up to two years.</li>
+              <li><strong>Reading:</strong> for each match, Trace reads the sender, subject, date and Gmail’s short preview. It reads the full message only when those don’t settle the result, and for an invoice-style PDF it reads the text of the first pages.</li>
+              <li><strong>Classifying:</strong> Trace’s own rules, running on Trace’s servers, decide whether the email is about a subscription and extract the facts listed in section 3.</li>
+              <li><strong>Discarding:</strong> email bodies, previews, subjects and attachment text exist only in server memory while that request runs (a few minutes at most). They are never written to our database or logs, except the cancellation-tracking subject described in section 3.</li>
+              <li><strong>Keeping up to date:</strong> while an inbox stays connected, Trace periodically checks it for new billing emails.</li>
+            </ul>
+            <h3>What we never do with Google data</h3>
+            <ul>
+              <li>We do not sell it, rent it or use it for advertising, retargeting or interest-based ads.</li>
+              <li>We do not send email content to any AI provider or other third party for processing.</li>
+              <li>We do not use it to develop, improve or train generalized or non-personalized AI or machine-learning models.</li>
+              <li>We do not transfer it to others except as needed to provide Trace’s features (our hosting and database provider, section 7), to comply with law, or as part of a merger or acquisition with notice to you.</li>
+              <li>No person at Trace reads your email, except (a) with your explicit permission for specific messages, for example to fix a problem you reported; (b) when necessary for security, such as investigating abuse; or (c) to comply with the law.</li>
+            </ul>
+            <div class="legal-callout glass legal-callout--red">
+              <p>
+                <strong>Limited Use disclosure.</strong> Trace’s use and transfer to any other app of information received
+                from Google APIs will adhere to the
+                <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>,
+                including the Limited Use requirements.
+              </p>
+            </div>
+            <h3>Your controls</h3>
+            <ul>
+              <li>Disconnect any inbox from <strong>Gmail accounts</strong> in the Web App or the Android app. Trace revokes its Google access first, then deletes the stored token.</li>
+              <li>Choose <strong>Delete its data</strong> when disconnecting to remove everything Trace found in that inbox.</li>
+              <li>You can also remove Trace’s access at any time from your Google Account at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.</li>
+            </ul>
+          </section>
+
+          <section id="use">
+            <h2>5. How we use information</h2>
+            <ul>
+              <li><strong>Running your account:</strong> creating it, signing you in, keeping your settings and showing the same data in the Web App, Android app and extension.</li>
+              <li><strong>Finding and tracking subscriptions:</strong> detecting subscriptions, trials, renewals, price changes, failed payments and refunds from billing emails.</li>
+              <li><strong>Calculating spending and savings:</strong> monthly and yearly totals, upcoming charges, currency conversion and the savings from cancellations you confirm.</li>
+              <li><strong>Cancellation help:</strong> pointing you to the merchant’s official cancellation page or steps, and watching for the merchant’s confirmation email after you cancel.</li>
+              <li><strong>Notifications:</strong> reminders and alerts you turned on, such as upcoming renewals, trial endings, price increases and failed payments, and account emails such as password resets.</li>
+              <li><strong>Plans and billing:</strong> knowing whether you are on Free or Pro, applying plan limits and opening Paddle’s billing portal for you.</li>
+              <li><strong>Reliability, security and improvement:</strong> fixing errors, preventing abuse, and understanding which features are used through first-party analytics. Improvements to Trace’s detection rules are based on aggregated results and on corrections you choose to make, never on training AI models with Google data.</li>
+              <li><strong>Legal duties:</strong> keeping records the law requires and responding to lawful requests.</li>
+            </ul>
+            <p>We do not sell your personal information and we do not share it for cross-context behavioural advertising.</p>
+          </section>
+
+          <section id="legal-bases">
+            <h2>6. Legal bases</h2>
+            <p>Where laws such as the EU or UK GDPR apply, we rely on:</p>
+            <ul>
+              <li><strong>Contract:</strong> to provide Trace and the plan you chose.</li>
+              <li><strong>Consent:</strong> to access a Gmail account you connect, and for optional notifications. You can withdraw consent at any time by disconnecting the inbox or turning notifications off.</li>
+              <li><strong>Legitimate interests:</strong> to keep Trace secure and reliable and to understand feature usage with first-party analytics, balanced against your rights.</li>
+              <li><strong>Legal obligation:</strong> to keep records and respond to lawful requests.</li>
+            </ul>
+          </section>
+
+          <section id="sharing">
+            <h2>7. Service providers and sharing</h2>
+            <p>We use these providers to run Trace. Each receives only what it needs for its task.</p>
+            <div class="legal-table glass">
+              <table>
+                <thead>
+                  <tr><th scope="col">Provider</th><th scope="col">What it does</th><th scope="col">Data involved</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Supabase</td><td>Database, sign-in, encrypted token vault and the servers that run scans (United States)</td><td>All account and Trace data described above; emails are processed on its servers in memory only</td></tr>
+                  <tr><td>Google</td><td>Google Sign-In, the Gmail API, Google Play billing, and push delivery on Android</td><td>Sign-in and Gmail requests; Play purchase status; notification text for delivery</td></tr>
+                  <tr><td>Paddle</td><td>Merchant of record for Web App payments, tax, receipts and the billing portal</td><td>Your Trace account ID and email for checkout; Paddle collects payment details itself</td></tr>
+                  <tr><td>Vercel</td><td>Hosting for tracemoney.app</td><td>Technical request data such as IP address and browser</td></tr>
+                  <tr><td>Expo</td><td>Push notifications for the Android app</td><td>The push token and the notification’s title and text</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Push notifications contain subscription facts (name, amount, date), never email content. In the Chrome
+              extension, notifications are shown by Chrome on your device. Account emails such as password resets are
+              sent through our sign-in provider, Supabase. When you click through to a merchant’s website to cancel, you
+              go to that merchant directly; Trace does not send them your information.
+            </p>
+            <p>
+              We may also disclose information if the law requires it, to protect the rights and safety of users or
+              Trace, or as part of a merger, acquisition or sale of assets, in which case this policy continues to
+              protect your information and we will tell you before it becomes subject to a different policy.
+            </p>
+          </section>
+
+          <section id="storage">
+            <h2>8. Cookies and browser storage</h2>
+            <p>Trace does not use advertising or third-party analytics cookies. We use only what is needed to run the service:</p>
+            <ul>
+              <li><strong>Local storage (Web App):</strong> your sign-in session, so you stay signed in, and a copy of the latest exchange rates.</li>
+              <li><strong>Session storage (Web App):</strong> short-lived values such as the page to return to after a Pro upgrade and whether an upgrade message was already shown in this session. They are cleared when you close the tab.</li>
+              <li><strong>Extension storage (Chrome):</strong> your sign-in session, cached data, settings and the random installation ID.</li>
+              <li><strong>Paddle checkout:</strong> when you open the checkout or billing portal, Paddle may set its own cookies, covered by Paddle’s privacy notice.</li>
+            </ul>
+            <p>Because these are strictly necessary, Trace does not show a cookie banner. Clearing your browser storage signs you out.</p>
+          </section>
+
+          <section id="retention">
+            <h2>9. How long we keep data</h2>
+            <div class="legal-table glass">
+              <table>
+                <thead>
+                  <tr><th scope="col">Data</th><th scope="col">Kept until</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Email bodies, previews, attachments</td><td>Never stored; processed in memory only</td></tr>
+                  <tr><td>Account, profile, settings, plan and legal acceptance</td><td>You delete your account</td></tr>
+                  <tr><td>Connected inbox details and its encrypted token</td><td>You disconnect the inbox</td></tr>
+                  <tr><td>Subscription facts and records of matched emails</td><td>You remove the subscription, disconnect the inbox and delete its data, or delete your account</td></tr>
+                  <tr><td>Cancellation tracking, including subject lines</td><td>Kept with the subscription; removed with it</td></tr>
+                  <tr><td>Scan logs and progress</td><td>30 days (the latest finished scan is kept)</td></tr>
+                  <tr><td>Notification history</td><td>180 days, or sooner if the subscription is removed</td></tr>
+                  <tr><td>Billing status from Paddle or Google Play</td><td>You delete your account. Paddle and Google keep their own records as required by law.</td></tr>
+                  <tr><td>Product analytics events</td><td>You delete your account (extension events not linked to an account are not tied to a person)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Deleted data may remain in our providers’ encrypted backups for a limited time until those backups expire.
+              It is not used during that time.
+            </p>
+          </section>
+
+          <section id="deletion">
+            <h2>10. Disconnecting and deleting</h2>
+            <ul>
+              <li><strong>Remove one subscription:</strong> deletes the result, its evidence, payments, alerts and cancellation tracking. Trace will not bring it back.</li>
+              <li><strong>Disconnect a Gmail account:</strong> Trace revokes its Google access and deletes the token. Choose “Delete its data” to also delete every record from that inbox.</li>
+              <li><strong>Delete imported data</strong> (Android app): revokes Google access for every inbox and deletes everything found in them, keeping your Trace account.</li>
+              <li><strong>Delete your account</strong> (Android app, Settings): deletes all of the above plus your profile, purchase records and sign-in account. You can also email <a href="mailto:support@tracemoney.app">support@tracemoney.app</a> from your account’s email address and we will delete your account within 30 days.</li>
+            </ul>
+            <p>
+              Each deletion runs as a single operation: if it fails, nothing is half-deleted and you can try again.
+              <strong>Deleting your Trace account does not cancel a paid subscription</strong> with Paddle or Google Play;
+              cancel it first (see the <a href="/refunds">Refund Policy</a>).
+            </p>
+          </section>
+
+          <section id="security">
+            <h2>11. Security</h2>
+            <ul>
+              <li>All connections use HTTPS (TLS). Data is encrypted at rest by our database provider.</li>
+              <li>Gmail refresh tokens are encrypted in a secure vault that the apps cannot read; only Trace’s servers use them. Gmail access tokens are never stored.</li>
+              <li>Database row-level security means a signed-in user can read only their own data. Writes to scan data go through Trace’s servers.</li>
+              <li>Access to production systems is limited to the people who operate Trace and protected by multi-factor sign-in where available.</li>
+              <li>Sign-in uses Google OAuth with PKCE, and no token is ever placed in a link.</li>
+            </ul>
+            <p>
+              No system is perfectly secure. If a breach affects your personal information, we will notify you and the
+              authorities as the law requires.
+            </p>
+          </section>
+
+          <section id="transfers">
+            <h2>12. International transfers</h2>
+            <p>
+              Trace’s database and servers are in the United States. Our providers may process data in other countries.
+              If you are outside the United States, your information is transferred there. Where the law requires it, we
+              rely on the safeguards in our providers’ data processing terms, such as the European Commission’s Standard
+              Contractual Clauses and the UK addendum.
+            </p>
+          </section>
+
+          <section id="rights">
+            <h2>13. Your rights</h2>
+            <p>Depending on where you live, you may have the right to:</p>
+            <ul>
+              <li>access the personal information we hold about you and get a copy in a portable format;</li>
+              <li>correct inaccurate information;</li>
+              <li>delete your information;</li>
+              <li>restrict or object to some processing, including processing based on legitimate interests;</li>
+              <li>withdraw consent at any time, without affecting earlier processing;</li>
+              <li>not be discriminated against for using these rights; and</li>
+              <li>complain to your local data protection authority.</li>
+            </ul>
+            <p>
+              Most of these you can do yourself in Trace. For anything else, email
+              <a href="mailto:support@tracemoney.app">support@tracemoney.app</a>. We may need to confirm it’s you, and we
+              reply within the time the law requires (for example, one month under the GDPR).
+            </p>
+          </section>
+
+          <section id="children">
+            <h2>14. Children</h2>
+            <p>
+              Trace is not intended for anyone under 15, or under the minimum age for consenting to online services where
+              you live if that is higher. We do not knowingly collect information from children below that age. If you
+              believe a child has given us information, contact us and we will delete it.
+            </p>
+          </section>
+
+          <section id="changes">
+            <h2>15. Changes to this policy</h2>
+            <p>
+              We will update this policy when Trace’s data practices change, and change the date and version at the top.
+              If a change materially affects how we use information we already have, we will tell you in Trace or by
+              email before it takes effect and, where required, ask for your consent again.
+            </p>
+          </section>
+
+          <section id="contact">
+            <h2>16. Contact</h2>
+            <p>
+              Email <a href="mailto:support@tracemoney.app">support@tracemoney.app</a> for privacy questions, requests or
+              complaints. See also our <a href="/terms">Terms and Conditions</a> and <a href="/refunds">Refund Policy</a>.
+            </p>
+          </section>
+        </article>
+      </main>
+
+      <footer class="legal-foot">
+        <div class="legal-foot__inner">
+          <span>© 2026 Trace</span>
+          <nav aria-label="Footer">
+            <a href="/privacy">Privacy Policy</a>
+            <a href="/refunds">Refund Policy</a>
+            <a href="/terms">Terms and Conditions</a>
+            <a href="mailto:support@tracemoney.app">support@tracemoney.app</a>
+          </nav>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>

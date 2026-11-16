@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { LEGAL_LINKS } from '../legal';
 import { buyNow, canBuy, openBillingPortal } from '../paddle';
 import { Icon } from '../shared/components/Icon';
 import { LogoMark } from '../shared/components/ui';
@@ -184,7 +185,12 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
                     {buying && <span className="spinner" aria-hidden="true" />}
                     Manage billing
                   </button>
-                  <p className="note web-pricecard__fine">Payment method, invoices and cancelling, on Paddle.</p>
+                  <p className="note web-pricecard__fine">
+                    Payment method, invoices and cancelling, on Paddle.{' '}
+                    <a href={LEGAL_LINKS.refunds} target="_blank" rel="noopener">
+                      Refund Policy
+                    </a>
+                  </p>
                   {checkout && (
                     <p className={`note web-pricecard__fine ${checkout.tone === 'error' ? 'field__error' : ''}`} role="status">
                       {checkout.text}
@@ -205,6 +211,17 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
                     {period === 'monthly' ? '/month' : '/year'}
                   </button>
                   <p className="note web-pricecard__fine">Secure checkout by Paddle. Cancel anytime.</p>
+                  <p className="note web-pricecard__fine">
+                    Renews automatically until you cancel. By buying you agree to the{' '}
+                    <a href={LEGAL_LINKS.terms} target="_blank" rel="noopener">
+                      Terms
+                    </a>{' '}
+                    and{' '}
+                    <a href={LEGAL_LINKS.refunds} target="_blank" rel="noopener">
+                      Refund Policy
+                    </a>
+                    .
+                  </p>
                   {checkout && (
                     <p className={`note web-pricecard__fine ${checkout.tone === 'error' ? 'field__error' : ''}`} role="status">
                       {checkout.text}

@@ -13,9 +13,8 @@ import {
 } from '../auth';
 import type { ExtensionUser } from '../extension';
 import { routeHref } from '../route';
-
-/** Trace's published privacy policy (the marketing site). */
-const PRIVACY_URL = 'https://jointraceapp.com/privacy-policy';
+import { rememberAcceptance } from '../legal';
+import { CONSENT_NEEDED, ConsentBox, LegalLinks } from '../LegalLinks';
 
 type Step =
   | { kind: 'start' }
@@ -47,6 +46,21 @@ export function SignIn({
   const [password, setPassword] = useState('');
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<Problem>(null);
+  // Terms + Privacy Policy: never pre-ticked; needed before any way in (Google, extension, email).
+  const [agreed, setAgreed] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
+
+  const agree = (v: boolean) => {
+    setAgreed(v);
+    if (v) setConsentError(null);
+  };
+
+  /** Runs `next` only once the box is ticked, and remembers the acceptance for after sign-in. */
+  const withConsent = (next: () => void) => {
+    if (!agreed) return setConsentError(CONSENT_NEEDED);
+    rememberAcceptance();
+    next();
+  };
 
   const go = (next: Step) => {
     setProblem(null);
@@ -70,6 +84,8 @@ export function SignIn({
     const address = email.trim();
     switch (step.kind) {
       case 'start': {
+        if (!agreed) return setConsentError(CONSENT_NEEDED);
+        rememberAcceptance();
         const bad = checkForm(address);
         if (bad) return setProblem(bad.status === 'error' ? { field: bad.field, message: bad.message } : null);
         return go({ kind: 'password', email: address });
@@ -100,6 +116,7 @@ export function SignIn({
       <form className="auth__card glass rise" onSubmit={submit} noValidate>
         {step.kind === 'start' && (
           <>
+            <ConsentBox checked={agreed} onChange={agree} error={consentError} />
             {extension && (
               <>
                 <button
@@ -107,7 +124,7 @@ export function SignIn({
                   className="button button--light button--block"
                   disabled={busy === 'sign-in'}
                   aria-busy={busy === 'sign-in'}
-                  onClick={onContinueAsExtension}
+                  onClick={() => withConsent(onContinueAsExtension)}
                 >
                   {busy === 'sign-in' && <span className="spinner" aria-hidden="true" />}
                   Continue as {extension.email}
@@ -120,7 +137,7 @@ export function SignIn({
               className="button button--ghost button--block"
               disabled={!extension && busy === 'sign-in'}
               aria-busy={!extension && busy === 'sign-in'}
-              onClick={onGoogle}
+              onClick={() => withConsent(onGoogle)}
             >
               {!extension && busy === 'sign-in' && <span className="spinner" aria-hidden="true" />}
               Continue with Google
@@ -209,11 +226,9 @@ export function SignIn({
         )}
 
         <p className="note auth__legal">
-          Trace reads billing emails only and can’t send, delete or change your email.{' '}
-          <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-            Privacy policy
-          </a>
+          Trace reads billing emails only and can’t send, delete or change your email.
         </p>
+        <LegalLinks className="auth__legal-links" />
       </form>
     </AuthFrame>
   );

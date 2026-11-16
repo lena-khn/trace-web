@@ -91,6 +91,12 @@
   --busy-opacity: 0.6;
   --spinner: 14px;
 
+  /* Legal pages (privacy, refunds, terms): page width, reading column, contents column */
+  --legal-max: 1080px;
+  --legal-text: 720px;
+  --legal-toc: 220px;
+  --consent-box: 16px;
+
   /* Motion */
   --duration-in: 240ms;
   --duration-press: 120ms;

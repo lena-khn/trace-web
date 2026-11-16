@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '../shared/components/Icon';
 import { PageHead } from '../components';
+import { SUPPORT_EMAIL } from '../legal';
+import { LegalLinks } from '../LegalLinks';
 import {
   currencyName,
   currencyOptions,
@@ -100,6 +102,20 @@ export function Settings({
             })}
           </ul>
         )}
+      </section>
+
+      <section className="section" aria-labelledby="legal-title">
+        <h2 className="section__title" id="legal-title">
+          <Icon name="check" size={18} /> Legal and support
+        </h2>
+        <p className="body">
+          How Trace handles your data, how billing and refunds work, and the terms for using Trace. Questions:{' '}
+          <a className="link" href={`mailto:${SUPPORT_EMAIL}`}>
+            {SUPPORT_EMAIL}
+          </a>
+          .
+        </p>
+        <LegalLinks className="web-settings__legal" />
       </section>
     </>
   );
