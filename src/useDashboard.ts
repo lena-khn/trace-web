@@ -46,6 +46,7 @@ import { fetchActivity, fetchBankCharges, type ActivityItem, type BankCharge } f
 import { reportCancelled } from './cancel';
 import { continueFromExtension, extensionUser, type ExtensionUser } from './extension';
 import { supabase } from './supabase';
+import { legacyAddress, navigate, parseRoute, routeHref } from './route';
 
 /** A burst of changes (a scan saving many rows) becomes one reload. */
 const LIVE_DEBOUNCE_MS = 800;
@@ -163,7 +164,7 @@ export function useDashboard(): {
     const gmail = gmailReturnOf(window.location.href);
     // Connected: straight to the dashboard, where the scan's real progress shows. A failure goes to
     // the Gmail accounts page, where it can be tried again.
-    if (gmail) window.history.replaceState(null, '', gmail.status === 'connected' ? '/#/overview' : '/#/accounts');
+    if (gmail) navigate(routeHref({ page: gmail.status === 'connected' ? 'overview' : 'accounts' }), { replace: true });
     void supabase.auth.getSession().then(async ({ data: s }) => {
       setUser(s.session ? toUser(s.session.user) : null);
       setUserId(s.session?.user.id ?? null);
@@ -174,7 +175,7 @@ export function useDashboard(): {
         console.error('[gmail] connection failed', gmail.reason);
         setNotice({ tone: 'error', text: connectErrorMessage(gmail.reason) });
       } else if (!gmail && returnedError && !s.session) {
-        const reset = window.location.hash.startsWith('#/reset-password');
+        const reset = parseRoute(legacyAddress(window.location.href) ?? window.location.pathname).page === 'reset-password';
         setNotice({
           tone: 'error',
           text: reset
@@ -458,7 +459,7 @@ export function useDashboard(): {
         .then((r) => {
           setBusy(null);
           if (r) setNotice({ tone: 'error', text: r.error });
-          else window.history.replaceState(null, '', '/#/overview');
+          else navigate(routeHref({ page: 'overview' }), { replace: true });
         });
     },
     signOut: () => void signOut(),

@@ -16,7 +16,7 @@ import { Settings } from './pages/Settings';
 import { ResetPassword, SignIn } from './pages/SignIn';
 import { Trials } from './pages/Trials';
 import { Upcoming } from './pages/Upcoming';
-import { routeHref, useRoute, type Route } from './route';
+import { navigate, routeHref, useRoute, type Route } from './route';
 import { differentAccounts, type ExtensionUser } from './extension';
 import { useEffect, useState } from 'react';
 import { recordAcceptance, resolveLegalStatus, type LegalStatus } from './legal';
@@ -64,7 +64,7 @@ export function App() {
           onSignOut={actions.signOut}
         />
       ) : route.page === 'reset-password' && state.kind === 'ready' ? (
-        <ResetPassword email={state.user.email} onDone={() => (window.location.hash = routeHref({ page: 'overview' }))} />
+        <ResetPassword email={state.user.email} onDone={() => navigate(routeHref({ page: 'overview' }))} />
       ) : state.kind === 'ready' ? (
         <Shell state={state} route={route} actions={actions} busy={busy} extension={extension} />
       ) : state.kind === 'signed-out' ? (

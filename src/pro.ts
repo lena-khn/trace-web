@@ -281,10 +281,13 @@ export function canAskDaily(c: DailyContext): boolean {
 /** Where to come back to after paying on Plans (when the popup can't open the checkout itself). */
 const RETURN_KEY = 'trace.pro.returnTo';
 
-export function rememberReturn(hash: string): void {
-  if (!/^#\/[A-Za-z0-9/?=&%_-]*$/.test(hash) || hash.startsWith('#/plans')) return;
+/** An app page address worth returning to: '/subscriptions?show=ended', never Plans itself. */
+const RETURNABLE = /^\/[A-Za-z0-9/?=&%_-]*$/;
+
+export function rememberReturn(address: string): void {
+  if (!RETURNABLE.test(address) || address.startsWith('/plans')) return;
   try {
-    sessionStorage.setItem(RETURN_KEY, hash);
+    sessionStorage.setItem(RETURN_KEY, address);
   } catch {
     // Nothing to come back to: the user stays on Plans.
   }
@@ -292,9 +295,9 @@ export function rememberReturn(hash: string): void {
 
 export function takeReturn(): string | null {
   try {
-    const hash = sessionStorage.getItem(RETURN_KEY);
+    const address = sessionStorage.getItem(RETURN_KEY);
     sessionStorage.removeItem(RETURN_KEY);
-    return hash && /^#\/[A-Za-z0-9/?=&%_-]*$/.test(hash) ? hash : null;
+    return address && RETURNABLE.test(address) ? address : null;
   } catch {
     return null;
   }

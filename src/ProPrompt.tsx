@@ -18,7 +18,7 @@ import {
   type ProFeature,
   type PromptKind,
 } from './pro';
-import type { Route } from './route';
+import { navigate, routeHref, type Route } from './route';
 import type { DashState } from './useDashboard';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
@@ -112,7 +112,7 @@ export function ProPrompts({
   useEffect(() => {
     if (previousTier.current === 'free' && tier === 'paid') {
       const back = takeReturn();
-      if (back && route.page === 'plans') window.location.hash = back;
+      if (back && route.page === 'plans') navigate(back, { replace: true });
     }
     previousTier.current = tier;
   }, [tier, route.page]);
@@ -219,9 +219,9 @@ function ProDialog({
     trackPro('pro_upgrade_clicked', kind, feature);
     if (!chosen || !canBuy(chosen.providerPriceId, false)) {
       // No checkout here yet: Plans, and back to this screen after paying there.
-      rememberReturn(window.location.hash);
+      rememberReturn(`${window.location.pathname}${window.location.search}`);
       closeRef.current(false);
-      window.location.hash = '#/plans';
+      navigate(routeHref({ page: 'plans' }));
       return;
     }
     checkoutInFlight = true;

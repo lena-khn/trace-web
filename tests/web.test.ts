@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanAddress, signInError, signInReturnUrl } from '../src/auth';
 import { daysText, daysUntil, planLabel, toPlan, type WebSubscription } from '../src/data';
 import { countByGroup, groupOf, matchesQuery, monthlyIn, visibleSubs } from '../src/list';
-import { parseRoute, routeHref } from '../src/route';
+import { legacyAddress, parseRoute, routeHref } from '../src/route';
 
 const sub = (over: Partial<WebSubscription> = {}): WebSubscription => ({
   id: 's',
@@ -145,6 +145,10 @@ describe('routes', () => {
     expect(parseRoute('#/subscriptions/a%2Fb')).toEqual({ page: 'subscription', id: 'a/b' });
     expect(parseRoute('#/upcoming')).toEqual({ page: 'upcoming' });
     expect(parseRoute('#/trials')).toEqual({ page: 'trials' });
+    expect(parseRoute('/plans')).toEqual({ page: 'plans' });
+    expect(parseRoute('/subscriptions/a%2Fb')).toEqual({ page: 'subscription', id: 'a/b' });
+    expect(parseRoute('/subscriptions?show=ended')).toEqual({ page: 'subscriptions', show: 'ended' });
+    expect(parseRoute('/')).toEqual({ page: 'overview' });
     for (const r of [
       { page: 'overview' } as const,
       { page: 'subscriptions' } as const,
@@ -154,6 +158,21 @@ describe('routes', () => {
       { page: 'trials' } as const,
     ])
       expect(parseRoute(routeHref(r))).toEqual(r);
+  });
+
+  it('writes clean paths, never #', () => {
+    expect(routeHref({ page: 'plans' })).toBe('/plans');
+    expect(routeHref({ page: 'subscriptions', show: 'ended' })).toBe('/subscriptions?show=ended');
+    expect(routeHref({ page: 'subscription', id: 'x y' })).toBe('/subscriptions/x%20y');
+  });
+
+  it('moves old #/ addresses to clean paths, keeping the query', () => {
+    expect(legacyAddress('https://tracemoney.app/#/plans')).toBe('/plans');
+    expect(legacyAddress('https://tracemoney.app/#/subscriptions?show=ended')).toBe('/subscriptions?show=ended');
+    expect(legacyAddress('https://tracemoney.app/?code=abc#/overview')).toBe('/overview?code=abc');
+    expect(legacyAddress('https://tracemoney.app/#/')).toBe('/');
+    expect(legacyAddress('https://tracemoney.app/plans')).toBeNull();
+    expect(legacyAddress('https://tracemoney.app/privacy#gmail')).toBeNull();
   });
 });
 
@@ -365,7 +384,7 @@ describe('email sign-in, sign-up and password reset', () => {
       message: 'Email or password is incorrect.',
     });
     expect(authError('something_new')).toMatchObject({ field: 'email', message: 'Something went wrong. Try again.' });
-    expect(resetReturnUrl('https://app.example.com')).toBe('https://app.example.com/#/reset-password');
+    expect(resetReturnUrl('https://app.example.com')).toBe('https://app.example.com/reset-password');
   });
 });
 
@@ -391,8 +410,10 @@ describe('same Trace account as the extension', () => {
 describe('password reset link', () => {
   it('opens its own page, and keeps that page through the sign-in clean-up', () => {
     expect(parseRoute('#/reset-password')).toEqual({ page: 'reset-password' });
-    expect(routeHref({ page: 'reset-password' })).toBe('#/reset-password');
+    expect(routeHref({ page: 'reset-password' })).toBe('/reset-password');
     expect(cleanAddress('https://app.example.com/?code=abc#/reset-password')).toBe('/#/reset-password');
+    expect(cleanAddress('https://app.example.com/reset-password?code=abc')).toBe('/reset-password');
+    expect(parseRoute('/reset-password')).toEqual({ page: 'reset-password' });
   });
 });
 

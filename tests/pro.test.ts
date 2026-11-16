@@ -62,13 +62,13 @@ describe('back to the previous screen after paying on Plans', () => {
   beforeEach(() => sessionStorage.clear());
 
   it('returns once to the page the popup was opened from', () => {
-    rememberReturn('#/savings');
-    expect(takeReturn()).toBe('#/savings');
+    rememberReturn('/savings');
+    expect(takeReturn()).toBe('/savings');
     expect(takeReturn()).toBeNull();
   });
 
   it('ignores Plans itself and anything that is not an in-app page', () => {
-    rememberReturn('#/plans');
+    rememberReturn('/plans');
     expect(takeReturn()).toBeNull();
     rememberReturn('javascript:alert(1)');
     expect(takeReturn()).toBeNull();

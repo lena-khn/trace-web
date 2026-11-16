@@ -1,5 +1,5 @@
 import type { WebSubscription } from './data';
-import { routeHref } from './route';
+import { navigate, routeHref } from './route';
 
 /** A calendar date (YYYY-MM-DD) with its year, read without a time zone shift: "Nov 18, 2026". */
 export function longDate(iso: string): string {
@@ -47,5 +47,5 @@ export function planLine(sub: Pick<WebSubscription, 'provider' | 'plan' | 'inter
 }
 
 export function openSubscription(id: string) {
-  window.location.hash = routeHref({ page: 'subscription', id });
+  navigate(routeHref({ page: 'subscription', id }));
 }

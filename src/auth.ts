@@ -14,7 +14,7 @@ export function signInError(href: string): string | null {
   return params.get('error_description') ?? params.get('error');
 }
 
-/** The address without sign-in leftovers (?code, ?error…), keeping the page's own #route. */
+/** The address without sign-in leftovers (?code, ?error…), keeping the page (and an old #/route). */
 export function cleanAddress(href: string): string | null {
   const url = new URL(href);
   const keys = ['code', 'error', 'error_code', 'error_description', 'state'];
@@ -113,7 +113,7 @@ export async function signUpWithEmail(email: string, password: string): Promise<
 
 /** Where the password reset link returns: this site's "choose a new password" page. */
 export function resetReturnUrl(origin: string): string {
-  return `${origin}/#/reset-password`;
+  return `${origin}/reset-password`;
 }
 
 /**
