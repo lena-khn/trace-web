@@ -6,7 +6,14 @@ import { supabase } from './supabase';
  * prices and what each tier includes are never written into the page. The server enforces them.
  */
 
-export type PlanPrice = { id: string; period: 'monthly' | 'yearly'; amountMinor: number; currency: string };
+export type PlanPrice = {
+  id: string;
+  period: 'monthly' | 'yearly';
+  amountMinor: number;
+  currency: string;
+  /** Paddle's price id once the Paddle catalog exists; null until then (no Buy now). */
+  providerPriceId?: string | null;
+};
 export type PlanCatalog = {
   /** The Web App's prices (Google Play keeps its own and is not shown here). */
   web: PlanPrice[];
@@ -19,7 +26,7 @@ export type PlanCatalog = {
 export async function fetchPlanCatalog(): Promise<PlanCatalog | null> {
   if (!supabase) return null;
   const [prices, limits] = await Promise.all([
-    supabase.from('plan_prices').select('id, channel, period, amount_minor, currency'),
+    supabase.from('plan_prices').select('id, channel, period, amount_minor, currency, provider_price_id'),
     supabase.from('plan_limits').select('tier, max_inboxes, features'),
   ]);
   if (prices.error || limits.error) return null;
@@ -27,13 +34,21 @@ export async function fetchPlanCatalog(): Promise<PlanCatalog | null> {
   const free = rows.find((r) => r.tier === 'free');
   const paid = rows.find((r) => r.tier === 'paid');
   return {
-    web: ((prices.data ?? []) as { id: string; channel: string; period: string; amount_minor: number; currency: string }[])
+    web: ((prices.data ?? []) as {
+      id: string;
+      channel: string;
+      period: string;
+      amount_minor: number;
+      currency: string;
+      provider_price_id: string | null;
+    }[])
       .filter((p) => p.channel === 'web')
       .map((p): PlanPrice => ({
         id: p.id,
         period: p.period === 'yearly' ? 'yearly' : 'monthly',
         amountMinor: p.amount_minor,
         currency: p.currency,
+        providerPriceId: p.provider_price_id,
       })),
     maxInboxes: { free: free?.max_inboxes ?? null, paid: paid?.max_inboxes ?? null },
     paidFeatures: paid?.features ?? [],

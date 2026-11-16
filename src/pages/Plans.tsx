@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { buyNow, canBuy } from '../paddle';
 import { Icon } from '../shared/components/Icon';
 import { LogoMark } from '../shared/components/ui';
 import {
@@ -25,8 +26,10 @@ let lastCatalog: PlanCatalog | undefined;
  * and the fine print. Prices and limits come from the server. There is no checkout yet: paying on the
  * web waits for a payment provider, and the page says so rather than showing a button that does nothing.
  */
-export function Plans({ state }: { state: Ready }) {
+export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () => void }) {
   const plan = state.data.plan;
+  const [buying, setBuying] = useState(false);
+  const [checkout, setCheckout] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [catalog, setCatalog] = useState<PlanCatalog | null | undefined>(lastCatalog);
   const [period, setPeriod] = useState<Period>('monthly');
   useEffect(() => {
@@ -48,6 +51,24 @@ export function Plans({ state }: { state: Ready }) {
   const saving = yearlySaving(monthly, yearly);
   const onPaid = plan?.tier === 'paid';
   const currency = monthly?.currency ?? 'USD';
+  const chosen = period === 'monthly' ? monthly : yearly;
+  const buyable = canBuy(chosen?.providerPriceId, onPaid);
+
+  // Paddle takes the payment; Trace switches the plan only when Paddle's signed webhook arrives, so
+  // after a completed checkout the plan is re-read a few times until it shows Paid.
+  const buy = () => {
+    if (!chosen?.providerPriceId || buying) return;
+    setBuying(true);
+    setCheckout(null);
+    void buyNow(chosen.providerPriceId).then((r) => {
+      setBuying(false);
+      if (typeof r === 'object') return setCheckout({ tone: 'error', text: r.error });
+      if (r === 'completed') {
+        setCheckout({ tone: 'info', text: 'Payment received. Your plan switches to Paid as soon as Paddle confirms it.' });
+        for (const ms of [2000, 6000, 15000, 30000]) setTimeout(() => onPurchased?.(), ms);
+      }
+    });
+  };
 
   const banner = !plan
     ? null
@@ -134,7 +155,32 @@ export function Plans({ state }: { state: Ready }) {
                 ? plan?.source === 'test_override'
                   ? 'Your current plan · test access, nothing charged'
                   : 'Your current plan'
-                : 'Upgrading on the web opens once payments are set up. Nothing can be charged yet.'
+                : buyable
+                  ? null
+                  : 'Upgrading on the web opens once payments are set up. Nothing can be charged yet.'
+            }
+            action={
+              buyable ? (
+                <>
+                  <button
+                    type="button"
+                    className="button button--light button--block"
+                    disabled={buying}
+                    aria-busy={buying}
+                    onClick={buy}
+                  >
+                    {buying && <span className="spinner" aria-hidden="true" />}
+                    Buy now · {chosen ? priceText(chosen) : ''}
+                    {period === 'monthly' ? '/month' : '/year'}
+                  </button>
+                  <p className="note web-pricecard__fine">Secure checkout by Paddle. Cancel anytime.</p>
+                  {checkout && (
+                    <p className={`note web-pricecard__fine ${checkout.tone === 'error' ? 'field__error' : ''}`} role="status">
+                      {checkout.text}
+                    </p>
+                  )}
+                </>
+              ) : undefined
             }
           />
         </div>
@@ -159,9 +205,12 @@ function PlanCard({
   headline,
   groups,
   status,
+  action,
 }: {
   /** The card's last line: the plan you're on, or why there is no checkout button yet. */
-  status: string;
+  status: string | null;
+  /** Buy now, where the reference has its button. */
+  action?: ReactNode;
   name: string;
   current: boolean;
   price: string;
@@ -202,7 +251,10 @@ function PlanCard({
           </ul>
         </div>
       ))}
-      <p className={`web-pricecard__status ${current ? 'web-pricecard__status--current' : ''}`}>{status}</p>
+      {action && <div className="web-pricecard__action">{action}</div>}
+      {status && (
+        <p className={`web-pricecard__status ${current ? 'web-pricecard__status--current' : ''}`}>{status}</p>
+      )}
     </section>
   );
 }

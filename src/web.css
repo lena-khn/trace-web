@@ -757,6 +757,19 @@ a.button--ghost {
   text-align: center;
 }
 
+.web-pricecard__action {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+}
+
+.web-pricecard__fine {
+  display: block;
+  margin: 0;
+  text-align: center;
+}
+
 .web-pricecard__status--current {
   border-color: var(--red-border);
   color: var(--text);

@@ -224,7 +224,7 @@ function pageFor(
     case 'payments':
       return { main: <Payments state={state} /> };
     case 'plans':
-      return { main: <Plans state={state} /> };
+      return { main: <Plans state={state} onPurchased={actions.retry} /> };
     case 'savings':
       return { main: <Savings state={state} /> };
     case 'upcoming':

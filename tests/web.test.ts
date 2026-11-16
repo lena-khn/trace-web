@@ -395,3 +395,15 @@ describe('password reset link', () => {
     expect(cleanAddress('https://app.example.com/?code=abc#/reset-password')).toBe('/#/reset-password');
   });
 });
+
+describe('Buy now (Paddle)', () => {
+  it('stays hidden without Paddle set up, for a price not linked to Paddle, and on Paid', async () => {
+    const { canBuy, paddleConfigured, PADDLE_SCRIPT } = await import('../src/paddle');
+    // Tests build without VITE_PADDLE_CLIENT_TOKEN: nothing can be bought.
+    expect(paddleConfigured()).toBe(false);
+    expect(canBuy('pri_01abc', false)).toBe(false);
+    expect(canBuy(null, false)).toBe(false);
+    expect(canBuy('pri_01abc', true)).toBe(false);
+    expect(PADDLE_SCRIPT).toBe('https://cdn.paddle.com/paddle/v2/paddle.js');
+  });
+});
