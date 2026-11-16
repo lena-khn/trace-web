@@ -112,11 +112,14 @@ function Preview() {
           connectGmail: noop,
           disconnectGmail: noop,
           reportCancelled: noop,
+          continueAsExtension: noop,
           alerts: { read: noop, opened: noop, dismiss: noop },
           selectInbox: noop,
           retry: noop,
           dismissNotice: noop,
         }}
+        // ?ext=other previews the banner for an extension signed in to a different account.
+        extension={new URLSearchParams(window.location.search).get('ext') === 'other' ? { email: 'other.account@gmail.com' } : null}
       />
     </>
   );

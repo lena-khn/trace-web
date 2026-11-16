@@ -73,6 +73,13 @@
   grid-template-columns: var(--web-side) minmax(0, 1fr);
 }
 
+/* The shared .surface hides overflow (to clip the glow), which makes it a scroll container and stops
+   the sidebar staying in place as the page scrolls. clip keeps the glow clipped without that. */
+.surface.web,
+.surface.auth {
+  overflow: clip;
+}
+
 .web-side {
   position: sticky;
   top: 0;
@@ -273,6 +280,22 @@
 
 /* ---------- Page parts ---------- */
 
+/* The dashboard and the Trace extension are signed in to different accounts. */
+.web-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-s) var(--gap-m);
+  padding: var(--gap-m) var(--gap-l);
+  border-radius: var(--radius-card);
+  margin-bottom: var(--gap-l);
+}
+
+.web-banner .body {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
 .web-head {
   display: flex;
   align-items: flex-end;
@@ -295,9 +318,15 @@
 
 .web-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--gap-m);
+  gap: var(--gap-s) var(--gap-m);
+}
+
+/* A filter row in a section heading takes its own line when the title needs the space. */
+.web-section-head > .chips {
+  max-width: 100%;
 }
 
 .web-plain-link {
@@ -714,7 +743,24 @@ a.button--ghost {
 
 .web-pricing__banner svg {
   flex: none;
-  color: var(--red);
+  color: var(--text-2);
+}
+
+/* The bottom of a plan card, where the reference has its button: your plan, or why there is none. */
+.web-pricecard__status {
+  margin: auto 0 0;
+  padding: var(--gap-m) var(--gap-l);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  color: var(--text-2);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+
+.web-pricecard__status--current {
+  border-color: var(--red-border);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .web-pricing__cards {
@@ -729,6 +775,10 @@ a.button--ghost {
   padding: var(--gap-xl);
   display: flex;
   flex-direction: column;
+}
+
+.web-pricecard > .web-pricecard__group:last-of-type {
+  margin-bottom: var(--gap-l);
 }
 
 .web-pricecard--current {
@@ -1145,5 +1195,167 @@ a.web-account__plan:hover {
   .web-grid--wide,
   .web-strip {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Sign in and sign up: the reference's layout in Trace's own style ---------- */
+
+.auth {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: var(--gap-l) var(--web-pad);
+}
+
+.auth .glow {
+  position: fixed;
+}
+
+.auth__top {
+  position: relative;
+}
+
+.auth__columns {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--web-pad);
+  align-items: stretch;
+  padding-top: var(--gap-l);
+}
+
+.auth__main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--gap-xl);
+  padding: var(--gap-xl) 0;
+}
+
+.auth__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  text-align: center;
+  max-width: var(--web-narrow);
+}
+
+.auth__title {
+  font-size: var(--fs-amount);
+}
+
+.auth__card {
+  width: 100%;
+  max-width: var(--web-narrow);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-m);
+  padding: var(--gap-xl);
+  border-radius: var(--radius-card);
+}
+
+.auth__input {
+  height: var(--button-height);
+}
+
+.auth__hint,
+.auth__legal {
+  display: block;
+  text-align: center;
+  margin: 0;
+}
+
+.auth__legal a {
+  color: var(--text-2);
+}
+
+.auth__or {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  color: var(--text-3);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.auth__or::before,
+.auth__or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--glass-border);
+}
+
+.auth__step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+}
+
+.auth__step-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 700;
+}
+
+.auth__email {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.auth__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--gap-s);
+}
+
+.auth__panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--gap-xl);
+  padding: var(--web-pad);
+  border-radius: var(--radius-card);
+}
+
+.auth__panel-logo {
+  display: inline-flex;
+  transform: scale(2);
+  transform-origin: left center;
+}
+
+@media (max-width: 899px) {
+  .auth {
+    padding: var(--gap-l) var(--gap-l);
+  }
+
+  .auth__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Phones and small tablets: the card only, as in the reference's narrow layout. */
+  .auth__panel {
+    display: none;
+  }
+
+  .auth__main {
+    justify-content: flex-start;
+    gap: var(--gap-l);
+  }
+
+  .auth__title {
+    font-size: var(--fs-display);
+  }
+
+  .auth__card {
+    padding: var(--gap-l);
   }
 }

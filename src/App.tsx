@@ -1,4 +1,4 @@
-import { Button, Glow, InfoCard, LogoMark, Notice } from './shared/components/ui';
+import { Button, Glow, LogoMark, Notice } from './shared/components/ui';
 import { Icon, type IconName } from './shared/components/Icon';
 import type { TraceUser } from './shared/types';
 import type { ReactNode } from 'react';
@@ -12,9 +12,12 @@ import { Alerts } from './pages/Alerts';
 import { Payments } from './pages/Payments';
 import { Plans } from './pages/Plans';
 import { Savings } from './pages/Savings';
+import { ResetPassword, SignIn } from './pages/SignIn';
 import { Trials } from './pages/Trials';
 import { Upcoming } from './pages/Upcoming';
 import { routeHref, useRoute, type Route } from './route';
+import { differentAccounts, type ExtensionUser } from './extension';
+import { useState } from 'react';
 import { useDashboard, type DashActions, type DashState } from './useDashboard';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
@@ -34,14 +37,23 @@ const PAGES: { route: Route; label: string; short: string; icon: IconName; tab: 
 ];
 
 export function App() {
-  const { state, busy, notice, actions } = useDashboard();
+  const { state, busy, notice, actions, extension } = useDashboard();
   const route = useRoute();
   return (
     <>
-      {state.kind === 'ready' ? (
-        <Shell state={state} route={route} actions={actions} busy={busy} />
+      {route.page === 'reset-password' && state.kind === 'ready' ? (
+        <ResetPassword email={state.user.email} onDone={() => (window.location.hash = routeHref({ page: 'overview' }))} />
+      ) : state.kind === 'ready' ? (
+        <Shell state={state} route={route} actions={actions} busy={busy} extension={extension} />
+      ) : state.kind === 'signed-out' ? (
+        <SignIn
+          busy={busy}
+          onGoogle={actions.signIn}
+          extension={extension}
+          onContinueAsExtension={actions.continueAsExtension}
+        />
       ) : (
-        <Welcome state={state} busy={busy} actions={actions} />
+        <Welcome state={state} actions={actions} />
       )}
       <div className="web__notice">
         <Notice notice={notice} onDismiss={actions.dismissNotice} />
@@ -50,15 +62,13 @@ export function App() {
   );
 }
 
-/* ---------- Signed out, loading, errors: one centred column ---------- */
+/* ---------- Loading and errors (signed out is the SignIn page): one centred column ---------- */
 
 function Welcome({
   state,
-  busy,
   actions,
 }: {
   state: Exclude<DashState, Ready>;
-  busy: string | null;
   actions: DashActions;
 }) {
   let body: ReactNode = null;
@@ -70,42 +80,6 @@ function Welcome({
           This build has no Trace server address. Add the Supabase settings to web/.env and build again.
         </p>
       </div>
-    );
-  if (state.kind === 'signed-out')
-    body = (
-      <>
-        <div className="hero rise">
-          <h1 className="display">See what your subscriptions cost.</h1>
-          <p className="body">
-            Trace finds subscriptions in your Gmail and shows what you spend, what renews next and what you
-            can cancel.
-          </p>
-        </div>
-        <div className="list">
-          <InfoCard
-            icon="inbox"
-            title="Read-only Gmail access"
-            text="Trace reads billing emails. It cannot send, delete or change your email."
-            index={1}
-          />
-          <InfoCard
-            icon="check"
-            title="Real amounts only"
-            text="Totals use amounts from your emails or ones you entered. Nothing is estimated."
-            index={2}
-          />
-          <InfoCard
-            icon="sparkle"
-            title="One Trace account"
-            text="The same subscriptions as the Trace app and the Chrome extension."
-            index={3}
-            faded
-          />
-        </div>
-        <Button variant="light" block busy={busy === 'sign-in'} onClick={actions.signIn}>
-          Sign in with Google
-        </Button>
-      </>
     );
   if (state.kind === 'error')
     body = (
@@ -153,13 +127,17 @@ export function Shell({
   route,
   actions,
   busy = null,
+  extension = null,
 }: {
   state: Ready;
   route: Route;
   actions: DashActions;
   busy?: string | null;
+  extension?: ExtensionUser | null;
 }) {
   const { data } = state;
+  const [mismatchHidden, setMismatchHidden] = useState(false);
+  const mismatch = !mismatchHidden && differentAccounts(state.user.email, extension);
   const counts: Partial<Record<Route['page'], number>> = {
     subscriptions: data.subscriptions.length,
     trials: data.trials.length,
@@ -192,7 +170,23 @@ export function Shell({
       </header>
 
       <div className={`web-body ${page.rail ? 'web-body--rail' : ''} ${page.className ?? ''}`}>
-        <main className="web-main">{page.main}</main>
+        <main className="web-main">
+          {mismatch && extension && (
+            <div className="web-banner glass rise" role="status">
+              <Icon name="alert" size={16} />
+              <span className="body">
+                This dashboard is signed in as {state.user.email}. Your Trace extension uses {extension.email}.
+              </span>
+              <Button variant="light" small busy={busy === 'sign-in'} onClick={actions.continueAsExtension}>
+                Switch to {extension.email}
+              </Button>
+              <Button variant="ghost" small onClick={() => setMismatchHidden(true)}>
+                Keep this account
+              </Button>
+            </div>
+          )}
+          {page.main}
+        </main>
         {page.rail && <aside className="web-rail">{page.rail}</aside>}
       </div>
 
@@ -221,6 +215,7 @@ function pageFor(
 ): { main: ReactNode; rail?: ReactNode; className?: string } {
   switch (route.page) {
     case 'overview':
+    case 'reset-password':
       return Overview({ state, actions, busy });
     case 'accounts':
       return { main: <Accounts state={state} actions={actions} busy={busy} /> };

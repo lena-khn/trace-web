@@ -1,0 +1,79 @@
+import { supabase } from './supabase';
+
+/**
+ * Talking to the Trace Chrome extension from this site, so the dashboard opened from the extension
+ * is the SAME Trace account. Chrome delivers these messages only because the extension lists this
+ * site in its manifest (externally_connectable); nothing goes through a link or the address bar.
+ *
+ * - who: which Trace account the extension is signed in to (its email), to offer "Continue as …"
+ *   and to warn when this dashboard is signed in to a different account.
+ * - handoff: after the user clicks "Continue as …", a single-use, short-lived sign-in code from the
+ *   backend (web-handoff), exchanged here for this site's OWN session. No session or token is copied.
+ */
+
+/** The extension's ID: Chrome Web Store's, or the fixed development ID (VITE_TRACE_EXTENSION_ID). */
+export const extensionId = (import.meta.env.VITE_TRACE_EXTENSION_ID ?? '').trim() || null;
+
+const WAIT_MS = 1500;
+
+type ChromeRuntime = {
+  sendMessage: (id: string, message: unknown, reply: (response: unknown) => void) => void;
+  lastError?: { message?: string };
+};
+
+function runtime(): ChromeRuntime | null {
+  const r = (globalThis as { chrome?: { runtime?: ChromeRuntime } }).chrome?.runtime;
+  return r && typeof r.sendMessage === 'function' ? r : null;
+}
+
+/** Sends one message; null when there is no extension, it doesn't answer, or it isn't allowed. */
+export function askExtension(message: { type: 'trace:who' | 'trace:handoff' }, id = extensionId): Promise<unknown> {
+  const r = runtime();
+  if (!r || !id) return Promise.resolve(null);
+  return new Promise((done) => {
+    const timer = setTimeout(() => done(null), message.type === 'trace:handoff' ? 15_000 : WAIT_MS);
+    try {
+      r.sendMessage(id, message, (response) => {
+        clearTimeout(timer);
+        // Not installed, or this site isn't allowed: Chrome reports it here instead of throwing.
+        void r.lastError;
+        done(response ?? null);
+      });
+    } catch {
+      clearTimeout(timer);
+      done(null);
+    }
+  });
+}
+
+export type ExtensionUser = { email: string };
+
+/** The extension's signed-in Trace account, or null (not installed, signed out, or no answer). */
+export function toExtensionUser(response: unknown): ExtensionUser | null {
+  const r = response as { signedIn?: unknown; email?: unknown } | null;
+  return r?.signedIn === true && typeof r.email === 'string' && r.email.includes('@') ? { email: r.email } : null;
+}
+
+export async function extensionUser(): Promise<ExtensionUser | null> {
+  return toExtensionUser(await askExtension({ type: 'trace:who' }));
+}
+
+/** True when this dashboard and the extension are signed in to different Trace accounts. */
+export function differentAccounts(webEmail: string | null | undefined, ext: ExtensionUser | null): boolean {
+  return !!ext && !!webEmail && webEmail.trim().toLowerCase() !== ext.email.trim().toLowerCase();
+}
+
+/** Signs this site in as the extension's account with a one-time code. */
+export async function continueFromExtension(): Promise<{ error: string } | null> {
+  if (!supabase) return { error: 'Trace is not set up in this build.' };
+  const response = (await askExtension({ type: 'trace:handoff' })) as { tokenHash?: unknown } | null;
+  const tokenHash = typeof response?.tokenHash === 'string' ? response.tokenHash : null;
+  if (!tokenHash) return { error: 'The Trace extension couldn’t sign you in here. Sign in below instead.' };
+  // Supabase's email login token (generated as a magic link; nothing was emailed).
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+  if (error) {
+    console.error('[auth] extension sign-in failed', error.code ?? error.status ?? 'unknown');
+    return { error: 'That sign-in didn’t work. Sign in below instead.' };
+  }
+  return null;
+}

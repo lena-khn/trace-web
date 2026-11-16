@@ -16,6 +16,9 @@ import type { DashState } from '../useDashboard';
 type Ready = Extract<DashState, { kind: 'ready' }>;
 type Period = 'monthly' | 'yearly';
 
+/** Prices and limits from the last visit: shown at once, then refreshed from the server. */
+let lastCatalog: PlanCatalog | undefined;
+
 /**
  * Free and Paid side by side: a headline with the Monthly / Annual switch, a line about the user's
  * current plan, then one card per plan (price, what it adds, one headline figure, grouped features)
@@ -24,13 +27,17 @@ type Period = 'monthly' | 'yearly';
  */
 export function Plans({ state }: { state: Ready }) {
   const plan = state.data.plan;
-  const [catalog, setCatalog] = useState<PlanCatalog | null | undefined>(undefined);
+  const [catalog, setCatalog] = useState<PlanCatalog | null | undefined>(lastCatalog);
   const [period, setPeriod] = useState<Period>('monthly');
   useEffect(() => {
     let live = true;
     void fetchPlanCatalog()
       .catch(() => null)
-      .then((c) => live && setCatalog(c));
+      .then((c) => {
+        if (c) lastCatalog = c;
+        // A failed refresh keeps the prices already shown.
+        if (live) setCatalog((shown) => c ?? shown ?? null);
+      });
     return () => {
       live = false;
     };
@@ -74,7 +81,7 @@ export function Plans({ state }: { state: Ready }) {
 
       {banner && (
         <div className="web-pricing__banner">
-          <Icon name="alert" size={18} />
+          <Icon name={onPaid ? 'check' : 'tag'} size={18} />
           <span>{banner}</span>
         </div>
       )}
@@ -93,6 +100,11 @@ export function Plans({ state }: { state: Ready }) {
             lead="Our free plan:"
             headline={inboxHeadline(catalog.maxInboxes.free)}
             groups={FREE_GROUPS}
+            status={
+              onPaid
+                ? 'Moving to Free keeps all your data. Inboxes over the limit are kept but not read.'
+                : 'Your current plan'
+            }
           />
           <PlanCard
             name="Paid"
@@ -117,6 +129,13 @@ export function Plans({ state }: { state: Ready }) {
             lead="Everything in Free, and:"
             headline={inboxHeadline(catalog.maxInboxes.paid)}
             groups={paidGroups(catalog.paidFeatures)}
+            status={
+              onPaid
+                ? plan?.source === 'test_override'
+                  ? 'Your current plan · test access, nothing charged'
+                  : 'Your current plan'
+                : 'Upgrading on the web opens once payments are set up. Nothing can be charged yet.'
+            }
           />
         </div>
       )}
@@ -139,7 +158,10 @@ function PlanCard({
   lead,
   headline,
   groups,
+  status,
 }: {
+  /** The card's last line: the plan you're on, or why there is no checkout button yet. */
+  status: string;
   name: string;
   current: boolean;
   price: string;
@@ -180,6 +202,7 @@ function PlanCard({
           </ul>
         </div>
       ))}
+      <p className={`web-pricecard__status ${current ? 'web-pricecard__status--current' : ''}`}>{status}</p>
     </section>
   );
 }

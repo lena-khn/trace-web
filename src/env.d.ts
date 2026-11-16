@@ -3,7 +3,8 @@
 interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string;
   readonly VITE_SUPABASE_ANON_KEY?: string;
-  readonly VITE_TRACE_APP_URL?: string;
+  /** The Trace Chrome extension ID, for "Continue as" (src/extension.ts). Public. */
+  readonly VITE_TRACE_EXTENSION_ID?: string;
 }
 
 interface ImportMeta {

@@ -33,6 +33,7 @@ import { fetchAllSubscriptions, fetchMyPlan, type MyPlan, type WebSubscription }
 import { dismissAlerts, fetchAlerts, markAlertsOpened, markAlertsRead, type Alert } from './alerts';
 import { fetchActivity, fetchBankCharges, type ActivityItem, type BankCharge } from './payments';
 import { reportCancelled } from './cancel';
+import { continueFromExtension, extensionUser, type ExtensionUser } from './extension';
 import { supabase } from './supabase';
 
 /** A burst of changes (a scan saving many rows) becomes one reload. */
@@ -82,6 +83,8 @@ export type DashState =
 
 export type DashActions = {
   signIn: () => void;
+  /** Signs this site in as the Trace extension's account (one-time code; see extension.ts). */
+  continueAsExtension: () => void;
   signOut: () => void;
   /** Adds an inbox (chooseAccount) or reconnects one (loginHint). Leaves for Google on success. */
   connectGmail: (options: { loginHint?: string; chooseAccount?: boolean }) => void;
@@ -114,6 +117,8 @@ export function useDashboard(): {
   busy: string | null;
   notice: Notice;
   actions: DashActions;
+  /** The Trace extension's signed-in account in this Chrome, or null. */
+  extension: ExtensionUser | null;
 } {
   const [user, setUser] = useState<TraceUser | null | undefined>(supabase ? undefined : null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -146,7 +151,13 @@ export function useDashboard(): {
         console.error('[gmail] connection failed', gmail.reason);
         setNotice({ tone: 'error', text: connectErrorMessage(gmail.reason) });
       } else if (!gmail && returnedError && !s.session) {
-        setNotice({ tone: 'error', text: 'Google sign-in failed. Try again.' });
+        const reset = window.location.hash.startsWith('#/reset-password');
+        setNotice({
+          tone: 'error',
+          text: reset
+            ? 'That password reset link has expired or was already used. Ask for a new one.'
+            : 'Sign-in didn’t finish. Try again.',
+        });
       }
       if (!gmail) {
         const clean = cleanAddress(window.location.href);
@@ -159,6 +170,20 @@ export function useDashboard(): {
     });
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  // The extension's account, asked again whenever this site's sign-in changes or the tab comes back.
+  const [extension, setExtension] = useState<ExtensionUser | null>(null);
+  useEffect(() => {
+    let live = true;
+    const ask = () => void extensionUser().then((e) => live && setExtension(e));
+    ask();
+    const onVisible = () => document.visibilityState === 'visible' && ask();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      live = false;
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [userId]);
 
   const load = useCallback(async () => {
     const id = ++loadId.current;
@@ -343,6 +368,19 @@ export function useDashboard(): {
         );
       });
     },
+    continueAsExtension: () => {
+      if (busy) return;
+      setBusy('sign-in');
+      setNotice(null);
+      // Signed in as someone else here: leave that account on this site first (this browser only).
+      void (user ? signOut() : Promise.resolve())
+        .then(() => continueFromExtension())
+        .then((r) => {
+          setBusy(null);
+          if (r) setNotice({ tone: 'error', text: r.error });
+          else window.history.replaceState(null, '', '/#/overview');
+        });
+    },
     signOut: () => void signOut(),
     reportCancelled: (subscriptionId) => {
       if (busy) return;
@@ -401,5 +439,5 @@ export function useDashboard(): {
       sync: offline ? { state: 'offline' } : loading ? { state: 'syncing' } : { state: 'synced', at: data.at },
     };
 
-  return { state, busy, notice, actions };
+  return { state, busy, notice, actions, extension };
 }

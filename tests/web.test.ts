@@ -368,3 +368,30 @@ describe('email sign-in, sign-up and password reset', () => {
     expect(resetReturnUrl('https://app.example.com')).toBe('https://app.example.com/#/reset-password');
   });
 });
+
+describe('same Trace account as the extension', () => {
+  it('reads only a signed-in answer with an email; compares accounts by email, ignoring case', async () => {
+    const { differentAccounts, toExtensionUser } = await import('../src/extension');
+    expect(toExtensionUser({ signedIn: true, email: 'A@Gmail.com' })).toEqual({ email: 'A@Gmail.com' });
+    expect(toExtensionUser({ signedIn: false })).toBeNull();
+    expect(toExtensionUser({ signedIn: true, email: null })).toBeNull();
+    expect(toExtensionUser(null)).toBeNull();
+    expect(differentAccounts('a@gmail.com', { email: 'A@Gmail.com' })).toBe(false);
+    expect(differentAccounts('a@gmail.com', { email: 'b@gmail.com' })).toBe(true);
+    expect(differentAccounts('a@gmail.com', null)).toBe(false);
+  });
+
+  it('without the extension (or another browser), asking returns nothing and never throws', async () => {
+    const { askExtension } = await import('../src/extension');
+    expect(await askExtension({ type: 'trace:who' }, 'some-id')).toBeNull();
+    expect(await askExtension({ type: 'trace:who' }, null)).toBeNull();
+  });
+});
+
+describe('password reset link', () => {
+  it('opens its own page, and keeps that page through the sign-in clean-up', () => {
+    expect(parseRoute('#/reset-password')).toEqual({ page: 'reset-password' });
+    expect(routeHref({ page: 'reset-password' })).toBe('#/reset-password');
+    expect(cleanAddress('https://app.example.com/?code=abc#/reset-password')).toBe('/#/reset-password');
+  });
+});

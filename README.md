@@ -68,8 +68,15 @@ npm run dev               # http://localhost:8082
 | --- | --- | --- |
 | `VITE_SUPABASE_URL` | Supabase → Project Settings → API → Project URL | No (public) |
 | `VITE_SUPABASE_ANON_KEY` | Supabase publishable / anon key | No (public; RLS protects data) |
+| `VITE_TRACE_EXTENSION_ID` | The Trace Chrome extension's ID, for **Continue as** on the sign-in page (development ID `bdmdbdgnidbjhfleaiaaihdbpgjhpedn`; use the Chrome Web Store ID once published). Unset = no Continue as | No (public) |
 
-Both values are built into the JavaScript that every visitor downloads. **Never** put the
+**Continue as:** when the Trace extension is installed and signed in, the sign-in page offers
+"Continue as <email>". The extension asks the backend's `web-handoff` function for a single-use,
+short-lived code, and this site exchanges it for its own session. No token is put in a link. It
+only works if the extension's manifest lists this site in `externally_connectable` (the extension
+build does this for `https://tracemoney.app`).
+
+All values are built into the JavaScript that every visitor downloads. **Never** put the
 `service_role` key, a Google client secret, Gmail tokens or any other secret in a `VITE_` variable.
 `.env` is git-ignored. Only `.env.example` is committed.
 
@@ -77,8 +84,9 @@ Both values are built into the JavaScript that every visitor downloads. **Never*
 
 1. Vercel → **Add New… → Project** → import this GitHub repository.
    Vercel reads `vercel.json` (framework Vite, `npm ci`, `npm run build`, output `dist`).
-2. **Settings → Environment Variables** (Production and Preview): add `VITE_SUPABASE_URL` and
-   `VITE_SUPABASE_ANON_KEY`. Then deploy.
+2. **Settings → Environment Variables** (Production and Preview): add `VITE_SUPABASE_URL`,
+   `VITE_SUPABASE_ANON_KEY` and `VITE_TRACE_EXTENSION_ID`. Then deploy (or redeploy after changing
+   them: values are built in).
 3. **Settings → Domains**: add `tracemoney.app` (and `www.tracemoney.app` redirecting to it).
    The domain uses third-party nameservers, so add the DNS records Vercel shows at your DNS provider
    (an `A` record for `@` and a `CNAME` for `www`), or switch the nameservers to Vercel. Wait until
