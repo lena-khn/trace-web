@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { buyNow, canBuy } from '../paddle';
+import { buyNow, canBuy, openBillingPortal } from '../paddle';
 import { Icon } from '../shared/components/Icon';
 import { LogoMark } from '../shared/components/ui';
 import {
@@ -76,7 +76,19 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
       ? plan.source === 'test_override'
         ? 'You have Paid as test access. Nothing is charged.'
         : 'You’re on Paid.'
-      : 'You’re on Free. Paying on the web isn’t available yet; it opens once payments are set up.';
+      : buyable
+        ? 'You’re on Free.'
+        : 'You’re on Free. Paying on the web isn’t available yet; it opens once payments are set up.';
+  const paddleBilling = onPaid && plan?.source === 'paddle';
+  const manage = () => {
+    if (buying) return;
+    setBuying(true);
+    setCheckout(null);
+    void openBillingPortal().then((r) => {
+      setBuying(false);
+      if (r) setCheckout({ tone: 'error', text: r.error });
+    });
+  };
 
   return (
     <div className="web-pricing rise">
@@ -160,7 +172,26 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
                   : 'Upgrading on the web opens once payments are set up. Nothing can be charged yet.'
             }
             action={
-              buyable ? (
+              paddleBilling ? (
+                <>
+                  <button
+                    type="button"
+                    className="button button--ghost button--block"
+                    disabled={buying}
+                    aria-busy={buying}
+                    onClick={manage}
+                  >
+                    {buying && <span className="spinner" aria-hidden="true" />}
+                    Manage billing
+                  </button>
+                  <p className="note web-pricecard__fine">Payment method, invoices and cancelling, on Paddle.</p>
+                  {checkout && (
+                    <p className={`note web-pricecard__fine ${checkout.tone === 'error' ? 'field__error' : ''}`} role="status">
+                      {checkout.text}
+                    </p>
+                  )}
+                </>
+              ) : buyable ? (
                 <>
                   <button
                     type="button"

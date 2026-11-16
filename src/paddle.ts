@@ -93,3 +93,19 @@ export async function buyNow(priceId: string): Promise<CheckoutOutcome | { error
     });
   });
 }
+
+/**
+ * Manage billing: short-lived links to Paddle's customer portal (payment method, cancel, invoices),
+ * made by the backend (functions/paddle-portal, which holds the private API key) for this account's
+ * own Paddle customer only. The links are opened once and never stored.
+ */
+export async function openBillingPortal(): Promise<{ error: string } | null> {
+  if (!supabase) return { error: 'Trace is not set up in this build.' };
+  const { data, error } = await supabase.functions.invoke<{ overview?: string }>('paddle-portal', { body: {} });
+  const url = data?.overview;
+  if (error || !url || !url.startsWith('https://')) {
+    return { error: 'Billing couldn’t be opened. Try again in a moment.' };
+  }
+  window.open(url, '_blank', 'noopener');
+  return null;
+}

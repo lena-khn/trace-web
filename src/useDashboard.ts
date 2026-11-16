@@ -141,13 +141,15 @@ export function useDashboard(): {
     // Back from Google's Gmail permission page (gmail-oauth-callback added only a status, an inbox
     // id or a reason: never a token).
     const gmail = gmailReturnOf(window.location.href);
-    if (gmail) window.history.replaceState(null, '', '/#/accounts');
+    // Connected: straight to the dashboard, where the scan's real progress shows. A failure goes to
+    // the Gmail accounts page, where it can be tried again.
+    if (gmail) window.history.replaceState(null, '', gmail.status === 'connected' ? '/#/overview' : '/#/accounts');
     void supabase.auth.getSession().then(async ({ data: s }) => {
       setUser(s.session ? toUser(s.session.user) : null);
       setUserId(s.session?.user.id ?? null);
       if (gmail?.status === 'connected' && s.session) {
         await startScan(gmail.accountId);
-        setNotice({ tone: 'info', text: 'Gmail connected. Scanning now.' });
+        setNotice({ tone: 'info', text: 'Gmail connected. Trace is reading it now; subscriptions appear as they’re confirmed.' });
       } else if (gmail?.status === 'error') {
         console.error('[gmail] connection failed', gmail.reason);
         setNotice({ tone: 'error', text: connectErrorMessage(gmail.reason) });
