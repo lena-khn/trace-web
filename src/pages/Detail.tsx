@@ -1,4 +1,5 @@
 import { cardButton } from '../shared/api/cancellation';
+import { CancelPanel } from '../CancelPanel';
 import { Icon } from '../shared/components/Icon';
 import { amountLines, reasonText } from '../shared/components/ui';
 import { formatMoney, intervalLong } from '../shared/lib/money';
@@ -109,29 +110,7 @@ export function Detail({
   const stopped =
     sub.ended || sub.autoRenewal.status === 'cancelled' || sub.autoRenewal.status === 'cancellation_pending';
 
-  return (
-    <>
-      <section className="web-rail__box glass rise">
-        {close}
-        <div className="web-detail__head">
-          <ProviderLogo sub={sub} />
-          <div className="card__text">
-            <h2 className="web-detail__name">{sub.provider}</h2>
-            <span className="card__sub">{planLine(sub)}</span>
-          </div>
-          <span className="web-detail__amount">{money.main}</span>
-        </div>
-        <dl className="web-facts">
-          {rows.map(([k, v]) => (
-            <div key={k} className="web-facts__row">
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {!stopped && (
+  const legacy = (
         <section className="web-rail__box glass rise">
           <h2 className="panel__title">
             <Icon name="close" size={16} /> Cancel
@@ -176,7 +155,40 @@ export function Detail({
           )}
           <p className="note">Opening a page doesn’t cancel anything. Savings count only after the provider confirms.</p>
         </section>
-      )}
+  );
+
+  return (
+    <>
+      <section className="web-rail__box glass rise">
+        {close}
+        <div className="web-detail__head">
+          <ProviderLogo sub={sub} />
+          <div className="card__text">
+            <h2 className="web-detail__name">{sub.provider}</h2>
+            <span className="card__sub">{planLine(sub)}</span>
+          </div>
+          <span className="web-detail__amount">{money.main}</span>
+        </div>
+        <dl className="web-facts">
+          {rows.map(([k, v]) => (
+            <div key={k} className="web-facts__row">
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <CancelPanel
+        subscriptionId={sub.id}
+        nextRenewal={sub.nextRenewal}
+        account={sub.account ?? inboxes[0] ?? null}
+        stopped={stopped}
+        display={display}
+        rates={data.rates}
+        legacy={legacy}
+        onChanged={actions.retry}
+      />
     </>
   );
 }

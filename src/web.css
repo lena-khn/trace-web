@@ -1728,3 +1728,42 @@ a.web-account__plan:hover {
     animation: none;
   }
 }
+
+/* ---------- Cancel box (one-click cancellation; needs a Figma design pass) ---------- */
+
+.web-cancel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-s);
+}
+
+.web-cancel__steps,
+.web-cancel__others ul {
+  margin: 0;
+  padding-left: var(--gutter);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  font-size: var(--fs-small);
+  color: var(--text-2);
+}
+
+.web-cancel__others a,
+.web-cancel__more {
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+
+.web-cancel__more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.web-cancel__error {
+  color: var(--red);
+}

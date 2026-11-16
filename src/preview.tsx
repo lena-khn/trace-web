@@ -9,6 +9,8 @@ import './web.css';
 import { Shell } from './App';
 import { useRoute } from './route';
 import type { DashState } from './useDashboard';
+import { CancelSourceContext, type CancelSource } from './CancelPanel';
+import { toCancelPlan, type Attempt } from './cancelPlan';
 
 const readies = (Object.values(sampleStates) as ViewState[]).filter(
   (s): s is Extract<ViewState, { kind: 'ready' }> => s.kind === 'ready',
@@ -96,6 +98,56 @@ const state: Extract<DashState, { kind: 'ready' }> = {
 
 const noop = () => {};
 
+// SAMPLE cancel plan for the Cancel box (Netflix's official data from merchants.json). One attempt
+// held in memory; ?cancel=confirmed previews the provider-confirmed state. Nothing reaches a server.
+const sampleAttempts = new Map<string, Attempt>();
+if (new URLSearchParams(window.location.search).get('cancel') === 'confirmed') {
+  for (const s of state.data.subscriptions) sampleAttempts.set(s.id, { id: `op-${s.id}`, state: 'confirmed', saving: { amount: 191.88, currency: 'USD' }, failure: null });
+}
+const sampleCancel: CancelSource = {
+  fetchCancelPlan: async (id) =>
+    toCancelPlan({
+      subscription_id: id,
+      guide_key: 'netflix',
+      name: 'Netflix',
+      billed_via: 'direct',
+      best: {
+        method: 'web_cancel_url',
+        url: 'https://www.netflix.com/cancelplan',
+        url_is_direct: true,
+        official: true,
+        steps: ['Open netflix.com/cancelplan while signed in.', 'Select Finish Cancellation.'],
+        retention_offer_expected: false,
+      },
+      fallbacks: [
+        { method: 'help_article', url: 'https://help.netflix.com/en/node/407', official: true },
+        { method: 'search', url: 'https://www.google.com/search?q=netflix+cancel+subscription', official: false },
+      ],
+      notes: ['No cancel option = a partner bills you (Apple, phone/TV provider).'],
+      verified_at: '2026-11-16',
+      automation_paused: false,
+      annual_saving: { amount: 191.88, currency: 'USD' },
+    }),
+  fetchLatestAttempt: async (id) => sampleAttempts.get(id) ?? null,
+  startAttempt: async (id) => {
+    const a = sampleAttempts.get(id);
+    if (a && ['started', 'opened', 'awaiting_confirmation'].includes(a.state)) return a.id;
+    sampleAttempts.set(id, { id: `op-${id}`, state: 'started', saving: null, failure: null });
+    return `op-${id}`;
+  },
+  markAttempt: async (attemptId, event) => {
+    for (const [k, a] of sampleAttempts) {
+      if (a.id !== attemptId) continue;
+      if (event === 'url_opened' && a.state === 'started') sampleAttempts.set(k, { ...a, state: 'opened' });
+      if (event === 'abandoned') sampleAttempts.set(k, { ...a, state: 'abandoned' });
+      if (event === 'user_said_still_charged') sampleAttempts.set(k, { ...a, state: 'failed', failure: 'still_charged' });
+    }
+  },
+  finishAttempt: async (attemptId) => {
+    for (const [k, a] of sampleAttempts) if (a.id === attemptId) sampleAttempts.set(k, { ...a, state: 'awaiting_confirmation' });
+  },
+};
+
 function Preview() {
   const route = useRoute();
   return (
@@ -103,6 +155,7 @@ function Preview() {
       <div style={{ position: 'fixed', zIndex: 9, top: 0, right: 0, background: '#e5383b', color: '#fff', padding: '2px 10px', fontWeight: 700 }}>
         SAMPLE DATA · layout preview
       </div>
+      <CancelSourceContext.Provider value={sampleCancel}>
       <Shell
         state={state}
         route={route}
@@ -121,6 +174,7 @@ function Preview() {
         // ?ext=other previews the banner for an extension signed in to a different account.
         extension={new URLSearchParams(window.location.search).get('ext') === 'other' ? { email: 'other.account@gmail.com' } : null}
       />
+      </CancelSourceContext.Provider>
     </>
   );
 }
