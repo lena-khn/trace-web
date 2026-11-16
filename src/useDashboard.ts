@@ -22,6 +22,7 @@ import type { Rates } from './shared/lib/money';
 import { LOAD_TIMEOUT_MS, withTimeout } from './shared/lib/timeout';
 import type { GmailAccount, SpendingSummary, SyncStatus, TraceUser } from './shared/types';
 import { cleanAddress, signInError, signInWithGoogle, signOut } from './auth';
+import { continueWithGoogle, googleClientId } from './googleSignIn';
 import {
   atInboxLimit,
   connectErrorMessage,
@@ -335,6 +336,22 @@ export function useDashboard(): {
       if (busy) return;
       setBusy('sign-in');
       setNotice(null);
+      // One Google window: sign in and connect the Gmail account signed in with (googleSignIn.ts).
+      if (googleClientId) {
+        void continueWithGoogle(googleClientId).then(async (r) => {
+          if (r.status === 'connected') {
+            await startScan(r.accountId);
+            await load();
+            setNotice({ tone: 'info', text: 'Gmail connected. Scanning now.' });
+          } else if (r.status === 'signed-in' && r.reason === 'inbox_limit') {
+            setNotice({ tone: 'info', text: connectErrorMessage('inbox_limit') });
+          } else if (r.status === 'error') {
+            setNotice({ tone: 'error', text: r.message });
+          }
+          setBusy(null);
+        });
+        return;
+      }
       // On success the browser leaves for Google; it only comes back here on an error.
       void signInWithGoogle().then((r) => {
         if (r) {

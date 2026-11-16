@@ -69,6 +69,7 @@ npm run dev               # http://localhost:8082
 | `VITE_SUPABASE_URL` | Supabase → Project Settings → API → Project URL | No (public) |
 | `VITE_SUPABASE_ANON_KEY` | Supabase publishable / anon key | No (public; RLS protects data) |
 | `VITE_TRACE_EXTENSION_ID` | The Trace Chrome extension's ID, for **Continue as** on the sign-in page (development ID `bdmdbdgnidbjhfleaiaaihdbpgjhpedn`; use the Chrome Web Store ID once published). Unset = no Continue as | No (public) |
+| `VITE_GOOGLE_CLIENT_ID` | Trace's Gmail Connector OAuth client ID, for **Continue with Google** in one window (sign in + connect that Gmail). Needs this site in the client's Authorized JavaScript origins. Unset = two-step sign-in | No (public) |
 
 **Continue as:** when the Trace extension is installed and signed in, the sign-in page offers
 "Continue as <email>". The extension asks the backend's `web-handoff` function for a single-use,
@@ -105,6 +106,15 @@ Google sign-in and Gmail connect only return to addresses the backend allows:
   every existing entry (app, extension, localhost).
 
 If you also serve a `www.` address or another domain, add it to both lists the same way.
+
+## One-step Google sign-in
+
+**Continue with Google** opens one Google window that asks for sign-in and read-only Gmail together.
+The page gets a one-time code (Google Identity Services popup), the backend's `google-signin`
+function exchanges it and returns Google's ID token (signed in with `signInWithIdToken`) plus a
+single-use handle, and `gmail-account { action: 'link_signin' }` connects that inbox under the
+plan's rules (Free: that one inbox; Pro: more under Gmail accounts). Google's access and refresh
+tokens never reach the browser. If Gmail is unticked, the user is signed in and sees Connect Gmail.
 
 ## How it shares one account with the Chrome extension
 
