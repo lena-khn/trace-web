@@ -108,8 +108,8 @@ describe('plan', () => {
     const paid = toPlan({ tier: 'paid', source: 'test_override', max_inboxes: null, active_inboxes: 3, held_inbox_ids: [], features: ['csv_export'] });
     expect(paid).toEqual({ tier: 'paid', source: 'test_override', maxInboxes: null, activeInboxes: 3, heldInboxIds: [], features: ['csv_export'] });
     expect(toPlan({ tier: 'free', held_inbox_ids: ['h1'] })?.heldInboxIds).toEqual(['h1']);
-    expect(planLabel(paid)).toBe('Paid plan · test access');
-    expect(planLabel(toPlan({ tier: 'paid', source: 'google_play' }))).toBe('Paid plan');
+    expect(planLabel(paid)).toBe('Pro plan · test access');
+    expect(planLabel(toPlan({ tier: 'paid', source: 'google_play' }))).toBe('Pro plan');
     const free = toPlan({ tier: 'free', source: null, max_inboxes: 1, active_inboxes: 1, features: [] });
     expect(free?.maxInboxes).toBe(1);
     expect(planLabel(free)).toBe('Free plan');

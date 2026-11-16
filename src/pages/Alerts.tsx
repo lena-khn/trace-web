@@ -7,6 +7,7 @@ import { PageHead } from '../components';
 import { daysText, daysUntil } from '../data';
 import { routeHref } from '../route';
 import type { DashActions, DashState } from '../useDashboard';
+import { useProLock } from '../ProPrompt';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -45,6 +46,7 @@ function whenText(createdAt: string, today: string): string {
 export function Alerts({ state, actions }: { state: Ready; actions: DashActions }) {
   const { data } = state;
   const [filter, setFilter] = useState<AlertFilter>('all');
+  const askPro = useProLock();
   const today = localToday();
   const alerts = data.alerts;
   const problems = data.accounts.filter(
@@ -84,10 +86,10 @@ export function Alerts({ state, actions }: { state: Ready; actions: DashActions 
       {data.plan?.tier === 'free' && (
         <p className="note">
           <Icon name="alert" size={14} />
-          Renewal, trial-ending and price increase alerts are part of Paid.{' '}
-          <a className="link" href={routeHref({ page: 'plans' })}>
-            See plans
-          </a>
+          Renewal, trial-ending and price increase alerts are part of Pro.{' '}
+          <button type="button" className="link" onClick={() => askPro('alerts')}>
+            See what Pro adds
+          </button>
         </p>
       )}
 

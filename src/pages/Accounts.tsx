@@ -4,12 +4,13 @@ import { PageHead, RailBox } from '../components';
 import { atInboxLimit } from '../gmail';
 import { groupOf } from '../list';
 import type { DashActions, DashState } from '../useDashboard';
+import { useProLock } from '../ProPrompt';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
 /**
  * Every Gmail inbox on this Trace login: what each is doing, Reconnect when Google access ended,
- * Disconnect (keeping what Trace found), and Add another. Free: one inbox; Paid: unlimited. The
+ * Disconnect (keeping what Trace found), and Add another. Free: one inbox; Pro: unlimited. The
  * server enforces the limit; this page only explains it before anyone is sent to Google.
  */
 export function Accounts({
@@ -25,6 +26,7 @@ export function Accounts({
   const plan = data.plan;
   const held = new Set(plan?.heldInboxIds ?? []);
   const limited = atInboxLimit(plan);
+  const askPro = useProLock();
   const verified = data.subscriptions.filter((s) => groupOf(s) !== 'unconfirmed');
   const found = (id: string) => verified.filter((s) => (s.accountIds ?? []).includes(id)).length;
   // Problems first, then the order they were connected.
@@ -46,7 +48,10 @@ export function Accounts({
           variant={limited ? 'ghost' : 'light'}
           small
           busy={busy === 'gmail'}
-          onClick={() => actions.connectGmail({ chooseAccount: true })}
+          // Free with its one inbox in use: the Pro popup instead of Google (the server refuses it anyway).
+          onClick={() =>
+            limited && plan?.tier === 'free' ? askPro('unlimited_inboxes') : actions.connectGmail({ chooseAccount: true })
+          }
         >
           <Icon name="plus" size={14} />
           {data.accounts.length === 0 ? 'Connect Gmail' : 'Add another Gmail'}
@@ -60,7 +65,7 @@ export function Accounts({
           </p>
           <p className="body">
             Your Free plan has its one Gmail inbox connected. To use a different inbox, disconnect this one
-            first; what Trace found in it stays. Paid includes unlimited inboxes.
+            first; what Trace found in it stays. Pro includes unlimited inboxes.
           </p>
         </div>
       )}

@@ -64,7 +64,7 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
       setBuying(false);
       if (typeof r === 'object') return setCheckout({ tone: 'error', text: r.error });
       if (r === 'completed') {
-        setCheckout({ tone: 'info', text: 'Payment received. Your plan switches to Paid as soon as Paddle confirms it.' });
+        setCheckout({ tone: 'info', text: 'Payment received. Your plan switches to Pro as soon as Paddle confirms it.' });
         for (const ms of [2000, 6000, 15000, 30000]) setTimeout(() => onPurchased?.(), ms);
       }
     });
@@ -74,8 +74,8 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
     ? null
     : onPaid
       ? plan.source === 'test_override'
-        ? 'You have Paid as test access. Nothing is charged.'
-        : 'You’re on Paid.'
+        ? 'You have Pro as test access. Nothing is charged.'
+        : 'You’re on Pro.'
       : buyable
         ? 'You’re on Free.'
         : 'You’re on Free. Paying on the web isn’t available yet; it opens once payments are set up.';
@@ -140,7 +140,7 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
             }
           />
           <PlanCard
-            name="Paid"
+            name="Pro"
             current={onPaid}
             price={
               period === 'monthly'
@@ -219,7 +219,7 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
 
       <p className="web-pricing__fine">
         Prices in US dollars, for the Trace Web App; the Android app’s Google Play prices are separate. Moving
-        from Paid to Free never deletes your data: inboxes over Free’s limit are kept but not read. The Chrome
+        from Pro to Free never deletes your data: inboxes over Free’s limit are kept but not read. The Chrome
         extension stays free with one inbox you choose. What each plan includes is checked by Trace’s server.
       </p>
     </div>

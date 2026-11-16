@@ -136,9 +136,9 @@ export async function fetchMyPlan(): Promise<MyPlan | null> {
   return toPlan(data);
 }
 
-/** "Free plan", "Paid plan", or "Paid plan · test access" (never presented as a purchase). */
+/** "Free plan", "Pro plan", or "Pro plan · test access" (never presented as a purchase). */
 export function planLabel(plan: MyPlan | null): string | null {
   if (!plan) return null;
   if (plan.tier === 'free') return 'Free plan';
-  return plan.source === 'test_override' ? 'Paid plan · test access' : 'Paid plan';
+  return plan.source === 'test_override' ? 'Pro plan · test access' : 'Pro plan';
 }

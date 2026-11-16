@@ -19,6 +19,7 @@ import { routeHref, useRoute, type Route } from './route';
 import { differentAccounts, type ExtensionUser } from './extension';
 import { useState } from 'react';
 import { useDashboard, type DashActions, type DashState } from './useDashboard';
+import { ProPrompts } from './ProPrompt';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -147,6 +148,7 @@ export function Shell({
   };
   const page = pageFor(state, route, actions, busy);
   return (
+    <ProPrompts state={state} route={route} busy={busy} onRefresh={actions.retry}>
     <div className="surface web">
       <Glow />
       <aside className="web-side" aria-label="Trace">
@@ -204,6 +206,7 @@ export function Shell({
         ))}
       </nav>
     </div>
+    </ProPrompts>
   );
 }
 
