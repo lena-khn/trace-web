@@ -35,7 +35,11 @@ export type CancelPlan = {
   guideKey: string | null;
   name: string;
   billedVia: 'direct' | 'apple' | 'google' | 'paypal' | 'processor' | 'unknown';
-  best: PlanOption & { retentionOfferExpected: boolean | null };
+  /**
+   * The Chrome extension can click through to the final button (a signed, live script for Chrome).
+   * Only ever true when the plan was asked for an installed extension.
+   */
+  best: PlanOption & { retentionOfferExpected: boolean | null; assisted: boolean };
   fallbacks: PlanOption[];
   notes: string[];
   verifiedAt: string | null;
@@ -109,7 +113,12 @@ export function toCancelPlan(data: Row | null): CancelPlan | null {
     guideKey: str(data.guide_key),
     name: str(data.name) ?? 'this subscription',
     billedVia: (['direct', 'apple', 'google', 'paypal', 'processor'] as const).find((b) => b === billed) ?? 'unknown',
-    best: { ...best, retentionOfferExpected: typeof (data.best as Row).retention_offer_expected === 'boolean' ? ((data.best as Row).retention_offer_expected as boolean) : null },
+    best: {
+      ...best,
+      retentionOfferExpected: typeof (data.best as Row).retention_offer_expected === 'boolean' ? ((data.best as Row).retention_offer_expected as boolean) : null,
+      // Automatic cancel is only for a directly billed subscription on the merchant's own page.
+      assisted: (data.best as Row).assisted === true && best.method === 'web_cancel_url' && !!best.url,
+    },
     fallbacks: (Array.isArray(data.fallbacks) ? (data.fallbacks as Row[]) : [])
       .map(toOption)
       .filter((o): o is PlanOption => !!o),
@@ -254,9 +263,13 @@ function fail(name: string, error: { code?: string; message: string }): never {
   throw new Error(`${name}: ${error.code ?? ''} ${error.message}`);
 }
 
-export async function fetchCancelPlan(subscriptionId: string): Promise<CancelPlan | null> {
+/** `extension`: the Trace extension is installed here, so the plan may offer automatic cancel. */
+export async function fetchCancelPlan(subscriptionId: string, extension = false): Promise<CancelPlan | null> {
   if (!supabase) throw new PlanUnavailable('not_configured');
-  const { data, error } = await supabase.rpc('get_cancel_plan', { p_subscription_id: subscriptionId, p_client: 'web' });
+  const { data, error } = await supabase.rpc('get_cancel_plan', {
+    p_subscription_id: subscriptionId,
+    p_client: extension ? 'chrome_ext_installed' : 'web',
+  });
   if (error) fail('get_cancel_plan', error);
   return toCancelPlan(data as Row | null);
 }

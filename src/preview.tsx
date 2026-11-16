@@ -107,8 +107,12 @@ const sampleAttempts = new Map<string, Attempt>();
 if (new URLSearchParams(window.location.search).get('cancel') === 'confirmed') {
   for (const s of state.data.subscriptions) sampleAttempts.set(s.id, { id: `op-${s.id}`, state: 'confirmed', saving: { amount: 191.88, currency: 'USD' }, failure: null });
 }
+const sampleExtension = new URLSearchParams(window.location.search).get('auto') === '1';
 const sampleCancel: CancelSource = {
-  fetchCancelPlan: async (id) =>
+  // ?auto=1 previews the "Cancel automatically" button (extension installed, script live).
+  extensionReady: async () => sampleExtension,
+  openExtensionCancel: async () => sampleExtension,
+  fetchCancelPlan: async (id, extension) =>
     toCancelPlan({
       subscription_id: id,
       guide_key: 'netflix',
@@ -121,6 +125,7 @@ const sampleCancel: CancelSource = {
         official: true,
         steps: ['Open netflix.com/cancelplan while signed in.', 'Select Finish Cancellation.'],
         retention_offer_expected: false,
+        assisted: !!extension,
       },
       fallbacks: [
         { method: 'help_article', url: 'https://help.netflix.com/en/node/407', official: true },

@@ -27,7 +27,12 @@ function runtime(): ChromeRuntime | null {
 }
 
 /** Sends one message; null when there is no extension, it doesn't answer, or it isn't allowed. */
-export function askExtension(message: { type: 'trace:who' | 'trace:handoff' }, id = extensionId): Promise<unknown> {
+export type ExtensionMessage =
+  | { type: 'trace:who' | 'trace:handoff' }
+  /** Opens the extension's own Cancel window for this subscription; nothing runs until the user starts it there. */
+  | { type: 'trace:cancel'; subscriptionId: string };
+
+export function askExtension(message: ExtensionMessage, id = extensionId): Promise<unknown> {
   const r = runtime();
   if (!r || !id) return Promise.resolve(null);
   return new Promise((done) => {
@@ -76,4 +81,10 @@ export async function continueFromExtension(): Promise<{ error: string } | null>
     return { error: 'That sign-in didn’t work. Sign in below instead.' };
   }
   return null;
+}
+
+/** "Cancel automatically": asks the extension to open its Cancel window. False when it didn't. */
+export async function openExtensionCancel(subscriptionId: string): Promise<boolean> {
+  const r = (await askExtension({ type: 'trace:cancel', subscriptionId })) as { opened?: unknown } | null;
+  return r?.opened === true;
 }

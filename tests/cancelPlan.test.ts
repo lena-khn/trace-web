@@ -77,6 +77,23 @@ describe('get_cancel_plan on the web', () => {
   });
 });
 
+describe('automatic cancel through the extension', () => {
+  it('offered only when the plan says assisted, on the merchant’s own page', () => {
+    expect(toCancelPlan(netflix)!.best.assisted).toBe(false);
+    expect(toCancelPlan({ ...netflix, best: { ...netflix.best, assisted: true } })!.best.assisted).toBe(true);
+  });
+
+  it('never for a store-billed subscription or a page without an address', () => {
+    const store = toCancelPlan({
+      ...netflix,
+      billed_via: 'apple',
+      best: { method: 'store_deeplink', url: 'https://apps.apple.com/account/subscriptions', assisted: true, official: true },
+    })!;
+    expect(store.best.assisted).toBe(false);
+    expect(toCancelPlan({ ...netflix, best: { ...netflix.best, url: null, assisted: true } })!.best.assisted).toBe(false);
+  });
+});
+
 describe('one tap', () => {
   it('a direct page opens with the url_opened event', () => {
     const a = primaryAction(toCancelPlan(netflix)!.best, 'Netflix', null);

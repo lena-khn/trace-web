@@ -14,6 +14,7 @@ import {
   type CancelPlan,
   type PlanOption,
 } from './cancelPlan';
+import { extensionUser, openExtensionCancel } from './extension';
 import { longDate } from './format';
 import { Icon } from './shared/components/Icon';
 import { Button } from './shared/components/ui';
@@ -26,6 +27,9 @@ import type { Rates } from './shared/lib/money';
 
 /** Where the box reads and writes. The real server calls, except in the dev-only sample preview. */
 export type CancelSource = {
+  /** True when the Trace extension is installed here and signed in. */
+  extensionReady: () => Promise<boolean>;
+  openExtensionCancel: typeof openExtensionCancel;
   fetchCancelPlan: typeof fetchCancelPlan;
   fetchLatestAttempt: typeof fetchLatestAttempt;
   startAttempt: typeof startAttempt;
@@ -33,6 +37,8 @@ export type CancelSource = {
   finishAttempt: typeof finishAttempt;
 };
 export const CancelSourceContext = createContext<CancelSource>({
+  extensionReady: async () => (await extensionUser()) !== null,
+  openExtensionCancel,
   fetchCancelPlan,
   fetchLatestAttempt,
   startAttempt,
@@ -79,7 +85,8 @@ export function CancelPanel({
 
   const refresh = useCallback(async () => {
     try {
-      const [plan, attempt] = await Promise.all([api.fetchCancelPlan(subscriptionId), api.fetchLatestAttempt(subscriptionId)]);
+      const extension = await api.extensionReady().catch(() => false);
+      const [plan, attempt] = await Promise.all([api.fetchCancelPlan(subscriptionId, extension), api.fetchLatestAttempt(subscriptionId)]);
       if (!plan) {
         setLoad({ kind: 'unavailable' });
         return;
@@ -138,7 +145,9 @@ export function CancelPanel({
       console.error('[cancel] action failed', errorCode(e));
       setMessage({
         tone: 'error',
-        text: errorCode(e).startsWith('start_cancel_attempt')
+        text: errorCode(e) === 'extension_cancel'
+          ? 'The Trace extension didn’t open. Update it, or use the cancel page below.'
+          : errorCode(e).startsWith('start_cancel_attempt')
           ? 'Couldn’t start the cancellation. Try again in a moment.'
           : 'Couldn’t save that. Try again in a moment.',
       });
@@ -260,10 +269,34 @@ export function CancelPanel({
       <p className="body">{billingLine(plan)}</p>
       {plan.automationPaused && <p className="note">Automatic cancel is paused for {name} while we fix it.</p>}
 
+      {plan.best.assisted && (
+        <>
+          <p className="body">
+            The Trace extension can click through {name}’s site for you. Nothing is cancelled until you confirm in
+            Trace.
+          </p>
+          <div className="web-cancel__actions">
+            <Button
+              variant="danger"
+              small
+              busy={busy === 'auto'}
+              onClick={() =>
+                void run('auto', async () => {
+                  if (!(await api.openExtensionCancel(subscriptionId))) throw new Error('extension_cancel');
+                  setWaitingReturn(true);
+                }, 'Continue in the Trace window that opened.')
+              }
+            >
+              Cancel automatically
+            </Button>
+          </div>
+        </>
+      )}
+
       {action.kind === 'open' ? (
         <div className="web-cancel__actions">
           <a
-            className="button button--small button--danger"
+            className={`button button--small ${plan.best.assisted ? 'button--ghost' : 'button--danger'}`}
             href={action.url}
             target="_blank"
             rel="noopener noreferrer"
