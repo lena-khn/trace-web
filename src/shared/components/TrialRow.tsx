@@ -1,6 +1,6 @@
 import type { Trial } from '../api/trials';
 import { formatShortDate } from '../lib/date';
-import { formatMoney, intervalShort } from '../lib/money';
+import { convert, formatMoney, intervalShort, type Rates } from '../lib/money';
 import { Icon } from './Icon';
 import { rise } from './ui';
 
@@ -21,12 +21,37 @@ export function trialEndText(t: Pick<Trial, 'endDate' | 'daysLeft'>): string {
   return `Ends ${on} · ${t.daysLeft} days left`;
 }
 
-/** "After the trial: $9.99/mo", as the trial email states it. */
-export function afterTrialText(after: NonNullable<Trial['afterTrial']>): string {
-  return `After the trial: ${formatMoney(after.price)}${after.interval ? intervalShort(after.interval) : ''}`;
+/**
+ * "After the trial: $9.99/mo", as the trial email states it; with a display currency, converted
+ * ("≈ €9.20/mo ($9.99)"), or as stated with "no <code> rate" when it can't be converted.
+ */
+export function afterTrialText(
+  after: NonNullable<Trial['afterTrial']>,
+  display: string | null = null,
+  rates: Rates | null = null,
+): string {
+  const per = after.interval ? intervalShort(after.interval) : '';
+  const billed = formatMoney(after.price);
+  if (!display || !after.price.currency || after.price.currency === display)
+    return `After the trial: ${billed}${per}`;
+  const converted = convert(after.price, display, rates);
+  return converted
+    ? `After the trial: ≈ ${formatMoney(converted)}${per} (${billed})`
+    : `After the trial: ${billed}${per} (conversion to ${display} unavailable)`;
 }
 
-export function TrialRow({ trial, index }: { trial: Trial; index: number }) {
+export function TrialRow({
+  trial,
+  index,
+  display = null,
+  rates = null,
+}: {
+  trial: Trial;
+  index: number;
+  /** The display currency and rates: the after-trial price is shown converted into it. */
+  display?: string | null;
+  rates?: Rates | null;
+}) {
   const r = rise(index);
   const soon = trial.status === 'ending_soon';
   return (
@@ -46,7 +71,7 @@ export function TrialRow({ trial, index }: { trial: Trial; index: number }) {
           {' · '}
           {trialEndText(trial)}
         </p>
-        {trial.afterTrial && <p className="card__sub card__sub--one-line">{afterTrialText(trial.afterTrial)}</p>}
+        {trial.afterTrial && <p className="card__sub card__sub--one-line">{afterTrialText(trial.afterTrial, display, rates)}</p>}
         <p className="card__sub card__sub--one-line">{AUTO_RENEWAL[trial.autoRenewal]}</p>
         {trial.startDate && <p className="card__sub card__sub--one-line">Started {formatShortDate(trial.startDate)}</p>}
         {trial.account && <p className="card__sub card__sub--one-line">{trial.account}</p>}

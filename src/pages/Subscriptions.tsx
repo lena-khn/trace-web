@@ -44,7 +44,7 @@ export function Subscriptions({
     if (show) setGroup(show);
   }, [show]);
 
-  const display = data.spending?.monthly.currency ?? null;
+  const display = data.currency;
   const inbox = state.selectedInbox;
   const counts = countByGroup(data.subscriptions, inbox);
   const shown = visibleSubs(data.subscriptions, { query, group, inbox, sort }, localToday(), display, data.rates);

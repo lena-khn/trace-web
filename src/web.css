@@ -17,6 +17,7 @@
   --web-inbox-min: 420px;
   --web-charge-min: 240px;
   --web-search-min: 200px;
+  --web-currency-list-max: 420px;
   --web-facts-key: 150px;
   --web-col-amount: 150px;
   --web-col-date: 160px;
@@ -204,6 +205,12 @@
 
 .web-account__plan {
   margin-top: var(--gap-xs);
+}
+
+.web-account__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-xs);
 }
 
 .web-topbar,
@@ -990,6 +997,77 @@ a.web-account__plan:hover {
 .web-facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* ---------- Settings: currency ---------- */
+
+.web-currency-now {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-m) var(--gap-l);
+  border-radius: var(--radius-bar);
+  max-width: var(--web-card-min);
+}
+
+.web-currency-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-bar);
+  max-height: var(--web-currency-list-max);
+  overflow-y: auto;
+}
+
+.web-currency {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-s) var(--gap-l);
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.web-currency-list li:last-child .web-currency {
+  border-bottom: 0;
+}
+
+.web-currency:hover,
+.web-currency--on {
+  background: var(--glass-strong);
+}
+
+.web-currency--on {
+  box-shadow: inset 2px 0 0 var(--red);
+}
+
+.web-currency:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+}
+
+.web-currency:disabled {
+  cursor: default;
+}
+
+.web-currency__symbol {
+  width: var(--icon-circle);
+  height: var(--icon-circle);
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  overflow: hidden;
 }
 
 /* ---------- 900–1279px: icon sidebar, right panel below the page ---------- */

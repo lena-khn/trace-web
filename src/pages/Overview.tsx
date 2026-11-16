@@ -17,6 +17,7 @@ import { openSubscription, planLine } from '../format';
 import { daysText, daysUntil } from '../data';
 import { groupOf, monthlyIn, sortSubs } from '../list';
 import { routeHref } from '../route';
+import { showMoney } from '../currency';
 import type { DashActions, DashState } from '../useDashboard';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
@@ -42,7 +43,7 @@ export function Overview({
   const { data } = state;
   const inbox = state.selectedInbox;
   const today = localToday();
-  const display = data.spending?.monthly.currency ?? null;
+  const display = data.currency;
 
   if (data.accounts.length === 0 && data.subscriptions.length === 0) {
     return {
@@ -115,10 +116,16 @@ export function Overview({
             <Icon name="wallet" size={14} /> Monthly spending
           </span>
           {spending ? <SpendingAmount monthly={spending.monthly} /> : <p className="display">Total not available</p>}
+          {!spending && data.subscriptions.length > 0 && (
+            <p className="note">
+              <Icon name="alert" size={14} />
+              No {display} total right now: an exchange rate is missing.
+            </p>
+          )}
           {spending?.yearly && <p className="body">{formatMoney(spending.yearly)} a year</p>}
           <div className="web-total__notes">
             {spending && <UnconvertedNote count={spending.unconvertedCount} />}
-            {spending && <RatesNote rates={data.rates} display={spending.monthly.currency} subs={active} />}
+            {spending && <RatesNote rates={data.rates} display={display} subs={active} />}
             {unconfirmed > 0 && (
               <p className="note">
                 <Icon name="alert" size={14} />
@@ -293,8 +300,7 @@ export function Overview({
                 <span>
                   <span className="card__title">{p.name}</span>
                   <span className="card__per">
-                    {formatMoney({ amount: p.previous, currency: p.currency })} →{' '}
-                    {formatMoney({ amount: p.current, currency: p.currency })}
+                    {increaseText(p, display, data.rates)}
                   </span>
                 </span>
                 <span className="price-up">+{p.percent}%</span>
@@ -338,4 +344,20 @@ export function Overview({
   );
 
   return { main, rail };
+}
+
+/**
+ * "≈ €9.20 → ≈ €11.04" in the display currency; as charged ("$10.00 → $12.00") when there is no
+ * rate. The percentage is always the one charged: exchange rates never make a price increase.
+ */
+function increaseText(
+  p: { previous: number; current: number; currency: string },
+  display: string,
+  rates: Ready['data']['rates'],
+): string {
+  const before = showMoney({ amount: p.previous, currency: p.currency }, display, rates);
+  const after = showMoney({ amount: p.current, currency: p.currency }, display, rates);
+  if (before.state === 'unavailable' || after.state === 'unavailable')
+    return `${formatMoney({ amount: p.previous, currency: p.currency })} → ${formatMoney({ amount: p.current, currency: p.currency })} · conversion to ${display} unavailable`;
+  return `${before.main} → ${after.main}`;
 }

@@ -1,4 +1,6 @@
 import { MISSING_FUNCTION, supabase } from './supabase';
+import { convert, monthlyAmount, type Rates } from './shared/lib/money';
+import type { BillingInterval } from './shared/types';
 
 /**
  * Paid features "Complete savings history" and "CSV export" (migration 20261116130000). The server
@@ -109,17 +111,75 @@ export function csvCell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export function toCsv(rows: Record<string, unknown>[]): string {
-  const lines = [COLUMNS.map(([, heading]) => csvCell(heading)).join(',')];
-  for (const row of rows) lines.push(COLUMNS.map(([key]) => csvCell(row[key])).join(','));
+const PERIODS: Record<string, BillingInterval> = {
+  weekly: 'week',
+  monthly: 'month',
+  quarterly: 'quarter',
+  yearly: 'year',
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The display-currency columns for one row: the price and its monthly equivalent in `display`, and
+ * how it was converted. The billed price and currency stay in their own columns, unchanged. A row
+ * with no confirmed currency or no rate gets empty display amounts and says why: never a guess.
+ */
+export function displayColumns(
+  row: Record<string, unknown>,
+  display: string,
+  rates: Rates | null,
+): Record<string, unknown> {
+  const price = row.price == null || row.price === '' ? null : Number(row.price);
+  const currency = typeof row.currency === 'string' && row.currency ? row.currency : null;
+  const interval = typeof row.billing_period === 'string' ? PERIODS[row.billing_period] : undefined;
+  const base = { display_currency: display, rates_date: rates?.rateDate ?? '' };
+  if (price == null || !Number.isFinite(price)) return { ...base, conversion: 'No amount' };
+  if (!currency) return { ...base, conversion: 'Currency not confirmed: not converted' };
+  const converted = convert({ amount: price, currency }, display, rates);
+  if (!converted) return { ...base, conversion: `No ${currency} to ${display} rate: not converted` };
+  return {
+    ...base,
+    price_display: round2(converted.amount),
+    monthly_display: interval ? round2(monthlyAmount(converted.amount, interval)) : null,
+    conversion: currency === display ? 'Same currency' : 'Converted at the latest rate',
+  };
+}
+
+/** Column headings name the display currency ("Price (EUR)"), so the file says which it is. */
+export function exportColumns(display: string): [string, string][] {
+  return [
+    ...COLUMNS.slice(0, 5),
+    ['price', 'Billed price'],
+    ['currency', 'Billed currency'],
+    ['price_display', `Price (${display})`],
+    ['monthly_display', `Monthly (${display})`],
+    ['display_currency', 'Display currency'],
+    ['conversion', 'Conversion'],
+    ['rates_date', 'Exchange rates date'],
+    ...COLUMNS.slice(7),
+  ];
+}
+
+/** The export in the display currency: each row as billed, plus its price converted into `display`. */
+export function exportCsv(rows: Record<string, unknown>[], display: string, rates: Rates | null): string {
+  return toCsv(
+    rows.map((row) => ({ ...row, ...displayColumns(row, display, rates) })),
+    exportColumns(display),
+  );
+}
+
+export function toCsv(rows: Record<string, unknown>[], columns: [string, string][] = COLUMNS): string {
+  const lines = [columns.map(([, heading]) => csvCell(heading)).join(',')];
+  for (const row of rows) lines.push(columns.map(([key]) => csvCell(row[key])).join(','));
   return `${lines.join('\r\n')}\r\n`;
 }
 
-export async function fetchExportCsv(): Promise<Locked<string>> {
+export async function fetchExportCsv(display: string, rates: Rates | null): Promise<Locked<string>> {
   if (!supabase) return { kind: 'error' };
   const { data, error } = await supabase.rpc('get_subscriptions_export');
   if (error) return lockedError(error);
-  return { kind: 'ok', value: toCsv((data ?? []) as Record<string, unknown>[]) };
+  return { kind: 'ok', value: exportCsv((data ?? []) as Record<string, unknown>[], display, rates) };
 }
 
 /** Saves the text as a file in the browser (nothing is uploaded anywhere). */

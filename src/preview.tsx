@@ -9,6 +9,8 @@ import './web.css';
 import { Shell } from './App';
 import { useRoute } from './route';
 import type { DashState } from './useDashboard';
+import { useState } from 'react';
+import { DEFAULT_CURRENCY, savingsIn, spendingIn } from './currency';
 
 const readies = (Object.values(sampleStates) as ViewState[]).filter(
   (s): s is Extract<ViewState, { kind: 'ready' }> => s.kind === 'ready',
@@ -32,6 +34,7 @@ const state: Extract<DashState, { kind: 'ready' }> = {
   selectedInbox: null,
   sync: base.sync,
   data: {
+    currency: base.spending?.monthly.currency ?? DEFAULT_CURRENCY,
     accounts,
     spending: base.spending,
     subscriptions: base.subscriptions.map((s, i) => ({
@@ -98,13 +101,24 @@ const noop = () => {};
 
 function Preview() {
   const route = useRoute();
+  // Settings → Currency works here on the sample data (nothing is saved).
+  const [currency, setCurrency] = useState(state.data.currency);
+  const shown = {
+    ...state,
+    data: {
+      ...state.data,
+      currency,
+      spending: spendingIn(state.data.spending, currency, state.data.rates),
+      savings: savingsIn(state.data.savings, currency, state.data.rates),
+    },
+  };
   return (
     <>
       <div style={{ position: 'fixed', zIndex: 9, top: 0, right: 0, background: '#e5383b', color: '#fff', padding: '2px 10px', fontWeight: 700 }}>
         SAMPLE DATA · layout preview
       </div>
       <Shell
-        state={state}
+        state={shown}
         route={route}
         actions={{
           signIn: noop,
@@ -115,6 +129,7 @@ function Preview() {
           continueAsExtension: noop,
           alerts: { read: noop, opened: noop, dismiss: noop },
           selectInbox: noop,
+          setCurrency,
           retry: noop,
           dismissNotice: noop,
         }}

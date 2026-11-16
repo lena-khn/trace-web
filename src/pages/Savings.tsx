@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../shared/components/ui';
 import { Icon } from '../shared/components/Icon';
-import { formatMoney } from '../shared/lib/money';
+import { convert, formatMoney, type Rates } from '../shared/lib/money';
 import { localToday } from '../shared/lib/date';
 import { SavingsPanel } from '../shared/components/Savings';
 import { PageHead } from '../components';
@@ -50,9 +50,9 @@ export function Savings({ state }: { state: Ready }) {
   const exportCsv = () => {
     setExporting(true);
     setExportProblem(null);
-    void fetchExportCsv().then((r) => {
+    void fetchExportCsv(data.currency, data.rates).then((r) => {
       setExporting(false);
-      if (r.kind === 'ok') downloadFile(`trace-subscriptions-${localToday()}.csv`, r.value);
+      if (r.kind === 'ok') downloadFile(`trace-subscriptions-${data.currency}-${localToday()}.csv`, r.value);
       else setExportProblem(lockedText(r.kind, 'Export'));
     });
   };
@@ -92,9 +92,7 @@ export function Savings({ state }: { state: Ready }) {
                   <span className="timeline-list__meta">{PROVEN_BY[r.provenBy]}</span>
                 </span>
                 <span className="timeline-list__amount">
-                  {r.counted && r.monthlySaving != null
-                    ? `${formatMoney({ amount: r.monthlySaving, currency: r.displayCurrency })}/mo`
-                    : 'Amount not confirmed'}
+                  {savedText(r, data.currency, data.rates)}
                 </span>
               </li>
             ))}
@@ -107,8 +105,9 @@ export function Savings({ state }: { state: Ready }) {
           <Icon name="arrowRight" size={16} /> Export
         </h2>
         <p className="body">
-          Every subscription in your Trace account as a CSV file: amounts as the emails state them, and
-          no currency where the emails didn’t confirm one. No email text is included.
+          Every subscription in your Trace account as a CSV file, with each amount as billed and converted to{' '}
+          {data.currency} (monthly too). A currency the emails didn’t confirm is left empty and not converted. No
+          email text is included.
         </p>
         <div>
           {/* Free: the button opens the Pro popup; the server refuses the export anyway. */}
@@ -143,4 +142,16 @@ function lockedText(kind: Exclude<Locked<unknown>['kind'], 'ok'>, what: string):
     case 'error':
       return `${what} couldn’t load. Try again in a moment.`;
   }
+}
+
+/**
+ * A proven saving per month in the display currency. The server converts it into the profile
+ * currency; right after a change of currency it is converted here until the server answers.
+ */
+function savedText(r: SavedRow, display: string, rates: Rates | null): string {
+  if (!r.counted || r.monthlySaving == null) return 'Amount not confirmed';
+  const money = convert({ amount: r.monthlySaving, currency: r.displayCurrency }, display, rates);
+  return money
+    ? `${formatMoney(money)}/mo`
+    : `${formatMoney({ amount: r.monthlySaving, currency: r.displayCurrency })}/mo (conversion to ${display} unavailable)`;
 }

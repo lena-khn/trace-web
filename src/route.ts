@@ -11,6 +11,7 @@ export type Route =
   | { page: 'payments' }
   | { page: 'plans' }
   | { page: 'savings' }
+  | { page: 'settings' }
   | { page: 'reset-password' }
   | { page: 'subscriptions'; show?: GroupFilter }
   | { page: 'subscription'; id: string };
@@ -38,6 +39,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'payments') return { page: 'payments' };
   if (parts[0] === 'plans') return { page: 'plans' };
   if (parts[0] === 'savings') return { page: 'savings' };
+  if (parts[0] === 'settings') return { page: 'settings' };
   if (parts[0] === 'reset-password') return { page: 'reset-password' };
   return { page: 'overview' };
 }
@@ -60,6 +62,8 @@ export function routeHref(route: Route): string {
       return '#/plans';
     case 'savings':
       return '#/savings';
+    case 'settings':
+      return '#/settings';
     case 'reset-password':
       return '#/reset-password';
     case 'subscriptions':

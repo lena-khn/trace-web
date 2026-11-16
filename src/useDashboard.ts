@@ -9,9 +9,18 @@ import {
   fetchSubscriptionSources,
   withSources,
   fromConnectedInbox,
+  setDisplayCurrency,
   type PriceIncrease,
   type Savings,
 } from './shared/api/data';
+import {
+  DEFAULT_CURRENCY,
+  fetchDisplayCurrency,
+  ratesNeedRefresh,
+  refreshRates,
+  savingsIn,
+  spendingIn,
+} from './currency';
 import {
   fetchAwaitingProof,
   fetchCardRoutes,
@@ -46,6 +55,11 @@ const SCANNING_REFRESH_MS = 15_000;
 const IDLE_REFRESH_MS = 5 * 60_000;
 
 export type Dashboard = {
+  /**
+   * The display currency (profiles.currency): every amount on every page is shown in it, converted
+   * from the currency it was billed in. Never empty: USD until the user picks another.
+   */
+  currency: string;
   accounts: GmailAccount[];
   /** The server's totals (get_totals_for) for the selected inbox, or null when it has none. */
   spending: SpendingSummary | null;
@@ -99,6 +113,11 @@ export type DashActions = {
     dismiss: (ids: string[]) => void;
   };
   selectInbox: (id: string | null) => void;
+  /**
+   * Shows every amount in another currency at once (saved rates), saves it on the profile and
+   * reloads Trace's totals. Never reads Gmail again.
+   */
+  setCurrency: (code: string) => void;
   /** "I've cancelled it": recorded as waiting for the provider's email, never as cancelled. */
   reportCancelled: (subscriptionId: string) => void;
   retry: () => void;
@@ -197,6 +216,7 @@ export function useDashboard(): {
       // Inboxes first: the total counts only connected inboxes (plus hand-added subscriptions).
       const accountsLoad = fetchAccounts();
       const [
+        currency,
         accounts,
         spending,
         rows,
@@ -213,6 +233,7 @@ export function useDashboard(): {
         bankCharges,
       ] = await withTimeout(
         Promise.all([
+          fetchDisplayCurrency().catch(() => null),
           accountsLoad,
           accountsLoad.then((list) => fetchSpending(inbox, list.map((a) => a.id))),
           fetchAllSubscriptions(),
@@ -242,13 +263,17 @@ export function useDashboard(): {
         inboxRef.current = null;
         setSelectedInbox(null);
       }
+      // The server's totals are in the profile currency. Read separately, the two can disagree for a
+      // moment (a change on another device): the totals are then shown converted, never mixed.
+      const display = currency ?? spending?.monthly.currency ?? DEFAULT_CURRENCY;
       setData({
+        currency: display,
         accounts,
-        spending,
+        spending: spendingIn(spending, display, rates),
         subscriptions: withInboxes,
         rates,
         trials: trials.filter((t) => t.accountIds.length === 0 || t.accountIds.some((a) => connected.has(a))),
-        savings,
+        savings: savingsIn(savings, display, rates),
         plan,
         cardRoutes,
         awaitingProof,
@@ -268,10 +293,19 @@ export function useDashboard(): {
     }
   }, []);
 
+  // Exchange rates more than a day old: ask the backend to refresh them once (it fetches at most
+  // every 12 hours for everyone), then load again if it saved new ones.
+  const ratesAsked = useRef(false);
+  useEffect(() => {
+    if (!data || ratesAsked.current || !ratesNeedRefresh(data.rates)) return;
+    ratesAsked.current = true;
+    void refreshRates().then((updated) => updated && void load());
+  }, [data, load]);
+
   // Data loaded by an older version of this page (open while it was updated) lacks the newer parts:
   // load again instead of showing those pages as empty.
   useEffect(() => {
-    if (data && (data.alerts === undefined || data.activity === undefined || data.bankCharges === undefined)) void load();
+    if (data && (data.currency === undefined || data.alerts === undefined || data.activity === undefined || data.bankCharges === undefined)) void load();
   }, [data, load]);
 
   // A different account (or signing out) never shows the previous account's data.
@@ -282,6 +316,25 @@ export function useDashboard(): {
     setData(null);
     setFailed(false);
     if (userId) void load();
+  }, [userId, load]);
+
+  // Live: new exchange rates (saved by the backend's hourly job) reload, so every converted amount
+  // and total follows the new rates without waiting for the timer. One reload per batch of rows.
+  useEffect(() => {
+    if (!supabase || !userId) return;
+    const client = supabase;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const channel = client
+      .channel(`web-rates:${userId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'exchange_rates' }, () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => void load(), LIVE_DEBOUNCE_MS * 2);
+      })
+      .subscribe();
+    return () => {
+      if (timer) clearTimeout(timer);
+      void client.removeChannel(channel);
+    };
   }, [userId, load]);
 
   // Live: a change to one of this user's Home rows reloads (the event is only a signal).
@@ -446,6 +499,32 @@ export function useDashboard(): {
       inboxRef.current = id;
       setSelectedInbox(id);
       void load();
+    },
+    setCurrency: (code) => {
+      if (!data || code === data.currency || busy === 'currency') return;
+      const before = data;
+      // At once, with the saved rates: every page converts from the billed amounts; the server's
+      // totals are converted until its answer in the new currency arrives.
+      setData({
+        ...data,
+        currency: code,
+        spending: spendingIn(data.spending, code, data.rates),
+        savings: savingsIn(data.savings, code, data.rates),
+      });
+      setBusy('currency');
+      setNotice(null);
+      void setDisplayCurrency(code)
+        .then(
+          async () => {
+            await load();
+            setNotice({ tone: 'info', text: `Amounts are now shown in ${code}.` });
+          },
+          () => {
+            setData(before);
+            setNotice({ tone: 'error', text: 'Currency not saved. Check your connection and try again.' });
+          },
+        )
+        .finally(() => setBusy(null));
     },
     retry: () => void load(),
     dismissNotice: () => setNotice(null),

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Icon } from '../shared/components/Icon';
 import { amountLines } from '../shared/components/ui';
 import { formatShortDate, localToday } from '../shared/lib/date';
-import { convert, formatMoney } from '../shared/lib/money';
+import { convert, formatMoney, type Rates } from '../shared/lib/money';
+import { showMoney, sumIn, type Shown } from '../currency';
 import {
   FAILURE_REASON_TEXT,
   failingLabel,
@@ -35,13 +36,14 @@ const dayFormat = (d: Date) => formatShortDate(localToday(d));
 /**
  * Payments, by the phone app's rules: what is failing or still pending now (past due or pending on
  * Home, decided by the scan engine), and the history of charges and failed attempts from the billing
- * emails (get_activity, built by the app's buildActivity). Amounts stay in the currency the email
- * states; converted figures say so, and one that can't be converted is left out of a total.
+ * emails (get_activity, built by the app's buildActivity). Every amount is shown in the display
+ * currency (Settings) with the amount the email states underneath; one with no rate is shown as
+ * billed, says so, and is left out of every total.
  */
 export function Payments({ state }: { state: Ready }) {
   const { data } = state;
   const [filter, setFilter] = useState<HistoryFilter>('all');
-  const display = data.spending?.monthly.currency ?? null;
+  const display = data.currency;
   const rates = data.rates;
   const subsById = new Map(data.subscriptions.map((s) => [s.id, s]));
 
@@ -60,7 +62,7 @@ export function Payments({ state }: { state: Ready }) {
   const since = new Date();
   since.setDate(since.getDate() - LAST_DAYS);
   const recent = charges.filter((c) => c.date >= since);
-  const recentTotal = display ? sumIn(recent, display, data) : null;
+  const recentTotal = sumIn(recent, display, rates);
   const history = filter === 'charges' ? charges : filter === 'failed' ? failures : [...charges, ...failures].sort((a, b) => b.date.getTime() - a.date.getTime());
 
   const months = new Map<string, ActivityItem[]>();
@@ -143,7 +145,7 @@ export function Payments({ state }: { state: Ready }) {
         )}
       </section>
 
-      <BankCharges charges={data.bankCharges} />
+      <BankCharges charges={data.bankCharges} display={display} rates={rates} />
 
       <section className="section">
         <div className="web-section-head">
@@ -170,7 +172,7 @@ export function Payments({ state }: { state: Ready }) {
                 {items.map((c) => {
                   const sub = subsById.get(c.subscriptionId);
                   const failed = c.event === 'payment_failed';
-                  const converted = display && c.currency !== display ? convert({ amount: c.amount, currency: c.currency }, display, rates) : null;
+                  const shown = showMoney({ amount: c.amount, currency: c.currency }, display, rates);
                   return (
                     <li key={c.ids.join(',')} className="timeline-list__row">
                       <span className="timeline-list__date">{dayFormat(c.date)}</span>
@@ -184,8 +186,8 @@ export function Payments({ state }: { state: Ready }) {
                         </span>
                       </button>
                       <span className="timeline-list__amount">
-                        {formatMoney({ amount: c.amount, currency: c.currency })}
-                        {converted && <span className="timeline-list__meta">≈ {formatMoney(converted)}</span>}
+                        {shown.main}
+                        {shown.original && <span className="timeline-list__meta">{shown.original}</span>}
                       </span>
                     </li>
                   );
@@ -212,10 +214,15 @@ const BANK_FILTERS: { key: BankFilter; label: string; test: (m: MerchantCharges)
   { key: 'all', label: 'All', test: () => true },
 ];
 
-/** An amount as the email stated it: formatted when the currency is known, else exactly as written. */
-function bankAmount(c: BankCharge): string {
-  if (c.amount != null && c.currency) return formatMoney({ amount: c.amount, currency: c.currency });
-  return c.amountRaw ?? '—';
+/**
+ * An amount from a bank email in the display currency, with the amount as stated underneath. With no
+ * confirmed currency it is exactly as written.
+ */
+function bankAmount(c: BankCharge, display: string, rates: Rates | null): Shown {
+  if (c.amount == null) return { main: c.amountRaw ?? '—', original: null, state: 'unconfirmed' };
+  if (!c.currency)
+    return { main: c.amountRaw ?? formatMoney({ amount: c.amount, currency: null }), original: 'Currency not confirmed', state: 'unconfirmed' };
+  return showMoney({ amount: c.amount, currency: c.currency }, display, rates);
 }
 
 const monthYear = (iso: string) =>
@@ -226,7 +233,15 @@ const monthYear = (iso: string) =>
  * hasn't attached to a subscription. "Keeps charging": successful charges in two or more months.
  * Facts only: what was charged, declined or refunded, when, and the amount as written.
  */
-function BankCharges({ charges }: { charges: BankCharge[] | null }) {
+function BankCharges({
+  charges,
+  display,
+  rates,
+}: {
+  charges: BankCharge[] | null;
+  display: string;
+  rates: Rates | null;
+}) {
   const [filter, setFilter] = useState<BankFilter>('recurring');
   const groups = charges ? groupByMerchant(charges) : [];
   const active = BANK_FILTERS.find((f) => f.key === filter)!;
@@ -267,7 +282,7 @@ function BankCharges({ charges }: { charges: BankCharge[] | null }) {
       ) : (
         <div className="web-table glass rise" role="table" aria-label="Bank and card charges">
           {shown.map((m) => (
-            <MerchantRow key={m.key} m={m} />
+            <MerchantRow key={m.key} m={m} display={display} rates={rates} />
           ))}
         </div>
       )}
@@ -275,10 +290,11 @@ function BankCharges({ charges }: { charges: BankCharge[] | null }) {
   );
 }
 
-function MerchantRow({ m }: { m: MerchantCharges }) {
+function MerchantRow({ m, display, rates }: { m: MerchantCharges; display: string; rates: Rates | null }) {
   const latest = m.events[0]!;
   const lastCharge = m.succeeded[0];
   const lastFailure = m.failed[0];
+  const amount = bankAmount(lastCharge ?? latest, display, rates);
   const first = m.succeeded[m.succeeded.length - 1];
   const history =
     m.succeeded.length > 0
@@ -313,7 +329,8 @@ function MerchantRow({ m }: { m: MerchantCharges }) {
         </span>
       </span>
       <span className="web-table__amount" role="cell">
-        <span className="web-table__value">{bankAmount(lastCharge ?? latest)}</span>
+        <span className="web-table__value">{amount.main}</span>
+        {amount.original && <span className="card__per">{amount.original}</span>}
         <span className="card__per">
           {lastCharge
             ? `last charge ${dayFormat(new Date(lastCharge.at))}`
@@ -335,19 +352,3 @@ function MerchantRow({ m }: { m: MerchantCharges }) {
   );
 }
 
-/** Sum in the display currency; charges that can't be converted are counted in `left`, never guessed. */
-function sumIn(items: ActivityItem[], to: string, data: Ready['data']): { amount: number; approx: boolean; left: number } | null {
-  if (items.length === 0) return null;
-  let amount = 0;
-  let left = 0;
-  let approx = false;
-  for (const i of items) {
-    const c = convert({ amount: i.amount, currency: i.currency }, to, data.rates);
-    if (!c) left += 1;
-    else {
-      amount += c.amount;
-      if (i.currency !== to) approx = true;
-    }
-  }
-  return left === items.length ? null : { amount, approx, left };
-}

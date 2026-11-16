@@ -22,7 +22,7 @@ export function Trials({ state, actions }: { state: Ready; actions: DashActions 
       ) : (
         <div className="web-grid">
           {trials.map((t, i) => (
-            <TrialRow key={t.id} trial={t} index={Math.min(i, 8)} />
+            <TrialRow key={t.id} trial={t} index={Math.min(i, 8)} display={data.currency} rates={data.rates} />
           ))}
         </div>
       )}

@@ -116,7 +116,7 @@ export function SubscriptionTable({
   selectedId?: string | null;
 }) {
   const today = localToday();
-  const display = data.spending?.monthly.currency ?? null;
+  const display = data.currency;
   return (
     <div className="web-table glass rise" role="table" aria-label="Subscriptions">
       <div className={`web-table__row web-table__head ${showStatus ? 'web-table__row--status' : ''}`} role="row">
