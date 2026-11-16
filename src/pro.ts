@@ -18,10 +18,18 @@ export type ProFeature =
   | 'full_cancellation_automation'
   | 'priority_scripts';
 
+/** A floating bubble in the popup's picture: an example of what the feature does, never user data. */
+export type HeroChip = { text: string; icon?: IconName; solid?: boolean };
+export type Point = { icon: IconName; text: string };
+
 export type ProCopy = {
   icon: IconName;
   title: string;
   body: string;
+  /** Three short benefits under the title. */
+  points: Point[];
+  /** Five example bubbles around the Trace mark (positions are fixed in the CSS). */
+  chips: HeroChip[];
   /** 'soon': not built yet, and the popup says so. */
   status: 'live' | 'soon';
 };
@@ -29,54 +37,146 @@ export type ProCopy = {
 export const PRO_COPY: Record<ProFeature, ProCopy> = {
   unlimited_inboxes: {
     icon: 'inbox',
-    title: 'Connect every Gmail inbox',
-    body: 'Free reads one Gmail inbox. Pro reads all of them, so subscriptions billed to your work or family address show up in the same list.',
+    title: 'Every Gmail inbox, one dashboard',
+    body: 'Free reads one Gmail inbox. Pro reads all of them.',
+    points: [
+      { icon: 'mail', text: 'Connect personal, work and family Gmail' },
+      { icon: 'check', text: 'Every subscription in one list' },
+      { icon: 'wallet', text: 'One monthly total across all of them' },
+    ],
+    chips: [
+      { text: 'Work inbox connected', icon: 'mail', solid: true },
+      { text: 'Family Gmail added' },
+      { text: 'Found in your work email', icon: 'check' },
+      { text: 'All inboxes, one list', solid: true },
+      { text: 'One monthly total' },
+    ],
     status: 'live',
   },
   alerts: {
     icon: 'bell',
-    title: 'Alerts before you’re charged',
-    body: 'Pro tells you before a subscription renews, before a free trial turns into a charge, and when a price goes up.',
+    title: 'Know before you’re charged',
+    body: 'Pro tells you before renewals, before trials end and when prices go up.',
+    points: [
+      { icon: 'calendar', text: 'A reminder before every renewal' },
+      { icon: 'sparkle', text: 'A heads-up before a trial turns paid' },
+      { icon: 'trendUp', text: 'An alert when a price goes up' },
+    ],
+    chips: [
+      { text: 'Renews tomorrow', icon: 'calendar', solid: true },
+      { text: 'On it.' },
+      { text: 'Trial ends in 2 days', icon: 'sparkle' },
+      { text: 'Cancel in time', solid: true },
+      { text: 'Price went up', icon: 'trendUp' },
+    ],
     status: 'live',
   },
   price_hike_alerts: {
     icon: 'trendUp',
-    title: 'Price increase alerts',
-    body: 'Pro tells you as soon as an email shows a subscription costs more than before, so you can decide before you pay it.',
+    title: 'Catch every price increase',
+    body: 'Pro tells you as soon as an email shows a subscription costs more than before.',
+    points: [
+      { icon: 'trendUp', text: 'An alert when a price goes up' },
+      { icon: 'tag', text: 'The old and new price side by side' },
+      { icon: 'bell', text: 'Time to decide before you pay it' },
+    ],
+    chips: [
+      { text: 'Price went up', icon: 'trendUp', solid: true },
+      { text: 'New price spotted' },
+      { text: 'Heads-up sent', icon: 'bell' },
+      { text: 'Decide before you pay', solid: true },
+      { text: 'Old vs new price' },
+    ],
     status: 'live',
   },
   savings_history: {
     icon: 'piggy',
-    title: 'Your complete savings history',
-    body: 'Pro keeps every cancellation a provider confirmed, with what it saves you each month.',
+    title: 'Every saving, kept',
+    body: 'Pro keeps every cancellation a provider confirmed, with what it saves you.',
+    points: [
+      { icon: 'check', text: 'Each cancellation the provider confirmed' },
+      { icon: 'wallet', text: 'What it saves you every month' },
+      { icon: 'calendar', text: 'Your whole history, not just this month' },
+    ],
+    chips: [
+      { text: 'Cancellation confirmed', icon: 'check', solid: true },
+      { text: 'Saving counted' },
+      { text: 'Monthly saving', icon: 'piggy' },
+      { text: 'Full history', solid: true },
+      { text: 'Proven by email' },
+    ],
     status: 'live',
   },
   csv_export: {
     icon: 'arrowRight',
-    title: 'Export to CSV',
-    body: 'Pro exports every subscription in your Trace account as a CSV file for your spreadsheet or budgeting app. No email text is included.',
+    title: 'Your subscriptions in a spreadsheet',
+    body: 'Pro exports every subscription in your Trace account as a CSV file.',
+    points: [
+      { icon: 'arrowRight', text: 'Every subscription in one CSV file' },
+      { icon: 'wallet', text: 'Amounts as your emails state them' },
+      { icon: 'check', text: 'No email text included' },
+    ],
+    chips: [
+      { text: 'CSV ready', icon: 'arrowRight', solid: true },
+      { text: 'Opens in Excel' },
+      { text: 'Google Sheets', icon: 'check' },
+      { text: 'Budget app ready', solid: true },
+      { text: 'No email text' },
+    ],
     status: 'live',
   },
   full_cancellation_automation: {
     icon: 'close',
     title: 'Cancellation automation',
     body: 'Pro will cancel for you at merchants with a tested workflow. None is ready yet; until then Trace opens the merchant’s official cancellation page.',
+    points: [
+      { icon: 'close', text: 'Trace cancels for you at tested merchants' },
+      { icon: 'check', text: 'Confirmed by the merchant’s email' },
+      { icon: 'arrowRight', text: 'Until then, the official cancel page' },
+    ],
+    chips: [
+      { text: 'Coming soon', icon: 'sparkle', solid: true },
+      { text: 'Tested merchants only' },
+      { text: 'Confirmed by email', icon: 'check' },
+      { text: 'Official cancel page', solid: true },
+      { text: 'Pro first' },
+    ],
     status: 'soon',
   },
   priority_scripts: {
     icon: 'sync',
     title: 'First access to new cancellation workflows',
     body: 'Pro members get each new merchant workflow first. None is ready yet.',
+    points: [
+      { icon: 'sync', text: 'New merchant workflows, Pro first' },
+      { icon: 'check', text: 'Only after they’re tested' },
+      { icon: 'bell', text: 'We’ll tell you when one is ready' },
+    ],
+    chips: [
+      { text: 'Coming soon', icon: 'sparkle', solid: true },
+      { text: 'Pro first' },
+      { text: 'Tested first', icon: 'check' },
+      { text: 'New workflow', solid: true },
+      { text: 'You’ll hear first' },
+    ],
     status: 'soon',
   },
 };
 
 /** What the daily popup lists: only what works today. */
-export const DAILY_POINTS: { icon: IconName; text: string }[] = [
-  { icon: 'inbox', text: 'Every Gmail inbox in one dashboard' },
-  { icon: 'bell', text: 'Renewal and trial-ending alerts' },
-  { icon: 'trendUp', text: 'Price increase alerts' },
-  { icon: 'piggy', text: 'Complete savings history and CSV export' },
+export const DAILY_POINTS: Point[] = [
+  { icon: 'mail', text: 'Every Gmail inbox in one dashboard' },
+  { icon: 'bell', text: 'Alerts before renewals, trial ends and price rises' },
+  { icon: 'piggy', text: 'Your full savings history and CSV export' },
+];
+
+/** The daily popup's bubbles: a mix of what Pro does (examples, never user data). */
+export const DAILY_CHIPS: HeroChip[] = [
+  { text: 'Renews tomorrow', icon: 'calendar', solid: true },
+  { text: 'Work inbox connected', icon: 'mail' },
+  { text: 'On it.' },
+  { text: 'Price went up', icon: 'trendUp', solid: true },
+  { text: 'CSV ready' },
 ];
 
 export type ProEvent =

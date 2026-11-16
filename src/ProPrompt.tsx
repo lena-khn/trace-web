@@ -4,6 +4,7 @@ import { LogoMark } from './shared/components/ui';
 import { buyNow, canBuy } from './paddle';
 import { fetchPlanCatalog, priceText, yearlySaving, type PlanCatalog } from './plans';
 import {
+  DAILY_CHIPS,
   DAILY_POINTS,
   PRO_COPY,
   askedThisSession,
@@ -13,6 +14,7 @@ import {
   rememberReturn,
   takeReturn,
   trackPro,
+  type HeroChip,
   type ProFeature,
   type PromptKind,
 } from './pro';
@@ -258,58 +260,54 @@ function ProDialog({
           : copy.title
         : 'Get more from Trace with Pro';
 
+  const points = copy ? copy.points : DAILY_POINTS;
+  const chips = copy ? copy.chips : DAILY_CHIPS;
+  const lead =
+    phase === 'done'
+      ? 'Every Pro feature is unlocked. Thank you for supporting Trace.'
+      : phase === 'confirming'
+        ? 'Payment received. Unlocking Pro as soon as Paddle confirms it…'
+        : phase === 'unconfirmed'
+          ? 'Payment received. Paddle hasn’t confirmed it yet; Pro unlocks by itself when it does. You can close this.'
+          : copy?.body ?? 'Everything Free does, plus:';
+
   return (
     <div className="pro-dialog" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose(true)}>
-      <div ref={card} className="pro-dialog__card glass" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <span className="pro-dialog__glow" aria-hidden="true" />
+      <div ref={card} className="pro-dialog__card" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <button
           type="button"
-          className="icon-button pro-dialog__close"
+          className="pro-dialog__close"
           aria-label="Close"
           disabled={busy}
           onClick={() => onClose(phase !== 'done')}
         >
-          <Icon name="close" size={16} />
+          <Icon name="close" size={14} />
         </button>
 
-        <div className="pro-dialog__head">
-          <span className="pro-dialog__mark" aria-hidden="true">
-            {copy ? <Icon name={copy.icon} size={20} /> : <LogoMark />}
-          </span>
-          <span className="tag pro-dialog__tag">{copy ? 'Pro feature' : 'Trace Pro'}</span>
+        <ProHero chips={chips} done={phase === 'done'} />
+
+        <div className="pro-dialog__text">
+          {copy?.status === 'soon' && <span className="tag pro-dialog__tag">Coming soon</span>}
+          <h2 id={titleId} className="pro-dialog__title">
+            {title}
+          </h2>
+          <p className="pro-dialog__lead" role={phase === 'idle' || phase === 'checkout' ? undefined : 'status'}>
+            {lead}
+          </p>
         </div>
 
-        <h2 id={titleId} className="pro-dialog__title">
-          {title}
-        </h2>
-
-        {phase === 'done' ? (
-          <p className="body">Every Pro feature is unlocked. Thank you for supporting Trace.</p>
-        ) : phase === 'confirming' ? (
-          <p className="body" role="status">
-            Payment received. Unlocking Pro as soon as Paddle confirms it…
-          </p>
-        ) : phase === 'unconfirmed' ? (
-          <p className="body" role="status">
-            Payment received. Paddle hasn’t confirmed it yet; Pro unlocks by itself when it does. You can close this.
-          </p>
-        ) : (
+        {(phase === 'idle' || phase === 'checkout') && (
           <>
-            {copy ? (
-              <p className="body">{copy.body}</p>
-            ) : (
-              <>
-                <p className="body">Everything Free does, plus:</p>
-                <ul className="pro-dialog__points">
-                  {DAILY_POINTS.map((p) => (
-                    <li key={p.text}>
-                      <Icon name={p.icon} size={16} />
-                      <span>{p.text}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
+            <ul className="pro-dialog__points">
+              {points.map((p, i) => (
+                <li key={p.text} style={{ animationDelay: `calc(var(--stagger) * ${i + 3})` }}>
+                  <span className={`pro-dialog__blob pro-dialog__blob--${i % 3}`} aria-hidden="true">
+                    <Icon name={p.icon} size={15} />
+                  </span>
+                  <span>{p.text}</span>
+                </li>
+              ))}
+            </ul>
 
             <div className="web-segment pro-dialog__periods" role="group" aria-label="Billing">
               {(['monthly', 'yearly'] as const).map((p) => {
@@ -324,20 +322,16 @@ function ProDialog({
                   >
                     {price ? priceText(price) : '—'}
                     {p === 'monthly' ? '/month' : '/year'}
+                    {p === 'yearly' && saving ? <span className="pro-dialog__save">−{saving}%</span> : null}
                   </button>
                 );
               })}
             </div>
-            <p className="note pro-dialog__fine">
-              {period === 'yearly' && saving ? `Save ${saving}% with yearly billing. ` : ''}
-              {chosen && canBuy(chosen.providerPriceId, false) ? 'Secure checkout by Paddle. ' : ''}
-              Cancel anytime; your data stays if you go back to Free.
-            </p>
           </>
         )}
 
         {problem && (
-          <p className="note field__error" role="alert">
+          <p className="note field__error pro-dialog__problem" role="alert">
             {problem}
           </p>
         )}
@@ -347,7 +341,7 @@ function ProDialog({
             {phase !== 'unconfirmed' && (
               <button
                 type="button"
-                className="button button--light button--block"
+                className="button button--light button--block pro-dialog__cta"
                 data-autofocus
                 disabled={busy}
                 aria-busy={phase === 'checkout'}
@@ -359,16 +353,44 @@ function ProDialog({
             )}
             <button
               type="button"
-              className="button button--ghost button--block"
+              className="pro-dialog__later"
               data-autofocus={phase === 'unconfirmed' ? true : undefined}
               disabled={busy}
               onClick={() => onClose(phase === 'idle')}
             >
               {phase === 'unconfirmed' ? 'Close' : 'Maybe later'}
             </button>
+            <p className="pro-dialog__fine">
+              {chosen && canBuy(chosen.providerPriceId, false) ? 'Secure checkout by Paddle. ' : ''}
+              Cancel anytime. Your data stays if you go back to Free.
+            </p>
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The picture at the top: the Trace mark in a glowing circle with example bubbles floating around
+ * it (what the feature does, never the user's data). Decorative only.
+ */
+function ProHero({ chips, done }: { chips: HeroChip[]; done: boolean }) {
+  return (
+    <div className="pro-hero" aria-hidden="true">
+      <span className="pro-hero__halo" />
+      {chips.slice(0, 5).map((c, i) => (
+        <span
+          key={c.text}
+          className={`pro-hero__chip pro-hero__chip--${i} ${c.solid ? 'pro-hero__chip--solid' : ''}`}
+        >
+          {c.icon && <Icon name={c.icon} size={12} />}
+          {c.text}
+        </span>
+      ))}
+      <span className={`pro-hero__orb ${done ? 'pro-hero__orb--done' : ''}`}>
+        {done ? <Icon name="check" size={34} /> : <LogoMark size="popup" />}
+      </span>
     </div>
   );
 }

@@ -25,7 +25,12 @@
   --web-tabs-height: 64px;
   --web-pad: 32px;
   --web-logo-pad: 6px;
-  --pro-dialog-width: 420px;
+  --pro-dialog-width: 460px;
+  --pro-hero-height: 200px;
+  --pro-orb: 96px;
+  --pro-title: 24px;
+  --pro-blob: 30px;
+  --pro-float: 5s;
   --pro-dialog-z: 20;
 }
 
@@ -1376,11 +1381,13 @@ a.web-account__plan:hover {
 }
 
 /* ---------- Pro popups: lock and daily (ProPrompt.tsx) ---------- */
+/* A picture of floating bubbles around the Trace mark, a centred title, three benefit rows and one
+   bright pill button. Black and red only, Trace's own type and buttons. */
 
 .pro-dialog {
   position: fixed;
   inset: 0;
-  z-index: var(--pro-dialog-z);
+  z-index: var(--pro-dialog-z, 20);
   display: grid;
   place-items: center;
   padding: var(--gutter);
@@ -1392,55 +1399,141 @@ a.web-account__plan:hover {
 
 .pro-dialog__card {
   position: relative;
-  overflow: hidden;
-  width: min(var(--pro-dialog-width), 100%);
+  width: min(var(--pro-dialog-width, 460px), 100%);
   max-height: calc(100dvh - var(--gutter) * 2);
+  overflow-x: hidden;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-m);
-  padding: var(--gap-xl);
+  align-items: center;
+  gap: var(--gap-l);
+  padding: var(--gap-l) var(--gap-xl) var(--gap-xl);
   border-radius: var(--radius-card);
-  animation: rise var(--duration-in) var(--ease-out);
-}
-
-.pro-dialog__glow {
-  position: absolute;
-  top: calc(var(--glow-blur) * -2);
-  left: 50%;
-  width: calc(var(--pro-dialog-width) * 0.8);
-  height: calc(var(--glow-blur) * 4);
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(closest-side, var(--glow-red), var(--glow-wine), transparent);
-  filter: blur(var(--glow-blur));
-  opacity: var(--fade-opacity);
-  pointer-events: none;
+  background: var(--menu-bg);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow:
+    0 24px 60px var(--shadow),
+    inset 0 1px 0 var(--glass-highlight);
+  backdrop-filter: blur(var(--blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+  animation: pro-pop var(--duration-in) var(--ease-out);
 }
 
 .pro-dialog__close {
   position: absolute;
+  z-index: 2;
   top: var(--gap-m);
   right: var(--gap-m);
+  width: var(--button-small);
+  height: var(--button-small);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--gap-s);
+  background: var(--glass-strong);
   color: var(--text-2);
+  cursor: pointer;
 }
 
-.pro-dialog__head {
+.pro-dialog__close:hover {
+  color: var(--text);
+}
+
+/* The picture */
+
+.pro-hero {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--gap-m);
+  width: 100%;
+  height: var(--pro-hero-height, 200px);
+  flex: none;
 }
 
-.pro-dialog__mark {
-  width: var(--icon-circle);
-  height: var(--icon-circle);
+.pro-hero__halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--pro-orb, 96px) * 2.4);
+  height: calc(var(--pro-orb, 96px) * 2.4);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--glow-red), var(--glow-wine), transparent);
+  filter: blur(var(--glow-blur));
+  opacity: var(--fade-opacity);
+}
+
+.pro-hero__orb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--pro-orb, 96px);
+  height: var(--pro-orb, 96px);
   display: grid;
   place-items: center;
   border-radius: 50%;
+  background: linear-gradient(145deg, var(--avatar-from), var(--avatar-to));
+  box-shadow:
+    0 12px 32px var(--glow-red),
+    inset 0 1px 0 var(--glass-border-strong);
+  color: var(--text);
+  transform: translate(-50%, -50%);
+  animation: pro-orb var(--duration-in) var(--ease-out) both;
+}
+
+.pro-hero__orb .logo-mark {
+  height: calc(var(--pro-orb, 96px) * 0.36);
+  width: auto;
+}
+
+.pro-hero__chip {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  max-width: 48%;
+  padding: 7px var(--gap-m);
+  border-radius: var(--radius-pill);
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px var(--shadow);
+  animation:
+    pro-chip-in var(--duration-in) var(--ease-out) both,
+    pro-float var(--pro-float, 5s) ease-in-out infinite alternate;
+}
+
+.pro-hero__chip svg {
   color: var(--red);
-  background: var(--red-soft);
-  border: 1px solid var(--red-border);
+  flex: none;
+}
+
+.pro-hero__chip--solid {
+  background: var(--red);
+  border-color: var(--red-border);
+  color: var(--text);
+}
+
+.pro-hero__chip--solid svg {
+  color: var(--text);
+}
+
+/* Five spots around the mark, each a little tilted, arriving one after another. */
+.pro-hero__chip--0 { left: 4%; top: 14%; rotate: -5deg; animation-delay: calc(var(--stagger) * 1), 0s; }
+.pro-hero__chip--1 { right: 16%; top: 10%; rotate: 4deg; animation-delay: calc(var(--stagger) * 2), -1.2s; }
+.pro-hero__chip--2 { left: 2%; top: 58%; rotate: 3deg; animation-delay: calc(var(--stagger) * 3), -2.4s; }
+.pro-hero__chip--3 { right: 2%; top: 44%; rotate: -3deg; animation-delay: calc(var(--stagger) * 4), -0.6s; }
+.pro-hero__chip--4 { right: 12%; bottom: 2%; rotate: 2deg; animation-delay: calc(var(--stagger) * 5), -1.8s; }
+
+/* The words */
+
+.pro-dialog__text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-s);
+  text-align: center;
 }
 
 .pro-dialog__tag {
@@ -1449,11 +1542,20 @@ a.web-account__plan:hover {
 }
 
 .pro-dialog__title {
-  position: relative;
   margin: 0;
-  font-size: var(--fs-section);
+  font-size: var(--pro-title, 24px);
+  line-height: 1.2;
   font-weight: 700;
   color: var(--text);
+  text-wrap: balance;
+}
+
+.pro-dialog__lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  text-wrap: balance;
 }
 
 .pro-dialog__points {
@@ -1461,42 +1563,124 @@ a.web-account__plan:hover {
   padding: 0;
   list-style: none;
   display: grid;
-  gap: var(--gap-s);
+  gap: var(--gap-m);
+  justify-items: start;
 }
 
 .pro-dialog__points li {
   display: flex;
   align-items: center;
-  gap: var(--gap-s);
-  font-size: var(--fs-body);
+  gap: var(--gap-m);
+  font-size: var(--fs-title);
+  color: var(--text);
+  animation: rise var(--duration-in) var(--ease-out) both;
+}
+
+.pro-dialog__blob {
+  width: var(--pro-blob, 30px);
+  height: var(--pro-blob, 30px);
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 42% 58% 55% 45% / 50% 42% 58% 50%;
+  color: var(--red);
+  background: var(--red-soft-strong);
+}
+
+.pro-dialog__blob--1 {
+  border-radius: 58% 42% 46% 54% / 44% 56% 44% 56%;
+  background: var(--glow-wine);
   color: var(--text);
 }
 
-.pro-dialog__points svg {
-  color: var(--red);
-  flex: none;
+.pro-dialog__blob--2 {
+  border-radius: 50% 50% 40% 60% / 60% 45% 55% 40%;
+  background: var(--glass-strong);
+  color: var(--text);
 }
 
 .pro-dialog__periods {
   justify-self: stretch;
+  align-self: stretch;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  margin-top: var(--gap-xs);
+}
+
+.pro-dialog__save {
+  margin-left: var(--gap-xs);
+  color: var(--red);
+}
+
+/* The button */
+
+.pro-dialog__actions {
+  align-self: stretch;
+  display: grid;
+  gap: var(--gap-s);
+  justify-items: center;
+}
+
+.pro-dialog__cta {
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 4px var(--red-soft), 0 10px 28px var(--glow-wine);
+}
+
+.pro-dialog__later {
+  border: 0;
+  background: none;
+  padding: var(--gap-xs) var(--gap-m);
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pro-dialog__later:hover {
+  color: var(--text);
 }
 
 .pro-dialog__fine {
-  display: block;
+  margin: 0;
+  text-align: center;
+  color: var(--text-3);
+  font-size: var(--fs-label);
 }
 
-.pro-dialog__actions {
-  display: grid;
-  gap: var(--gap-s);
-  margin-top: var(--gap-xs);
+.pro-dialog__problem {
+  justify-content: center;
 }
 
 @keyframes pro-fade {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes pro-pop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise)) scale(var(--press-scale));
+  }
+}
+
+@keyframes pro-orb {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+}
+
+@keyframes pro-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes pro-float {
+  to {
+    translate: 0 calc(var(--rise) * -1);
   }
 }
 
@@ -1507,13 +1691,40 @@ a.web-account__plan:hover {
   }
 
   .pro-dialog__card {
-    padding: var(--gap-l);
+    --pro-hero-height: 170px;
+    --pro-orb: 80px;
+    --pro-title: 20px;
+    padding: var(--gap-m) var(--gap-l) var(--gap-l);
+    gap: var(--gap-m);
+  }
+
+  .pro-hero__chip {
+    font-size: var(--fs-label);
+    padding: 5px 10px;
+    max-width: none;
+  }
+
+  /* Three bubbles on a phone, in spots that clear the mark and the close button. */
+  .pro-hero__chip--1,
+  .pro-hero__chip--2 {
+    display: none;
+  }
+
+  .pro-hero__chip--0 { left: 0; top: 2%; right: auto; bottom: auto; }
+  .pro-hero__chip--4 { left: 0; top: 74%; right: auto; bottom: auto; }
+  .pro-hero__chip--3 { right: 0; bottom: 0; left: auto; top: auto; }
+
+  .pro-dialog__points li {
+    font-size: var(--fs-body);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pro-dialog,
-  .pro-dialog__card {
+  .pro-dialog__card,
+  .pro-hero__orb,
+  .pro-hero__chip,
+  .pro-dialog__points li {
     animation: none;
   }
 }
