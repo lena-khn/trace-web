@@ -2,7 +2,8 @@ import { cardButton } from '../shared/api/cancellation';
 import { CancelPanel } from '../CancelPanel';
 import { Icon } from '../shared/components/Icon';
 import { amountLines, reasonText } from '../shared/components/ui';
-import { formatMoney, intervalLong } from '../shared/lib/money';
+import { intervalLong } from '../shared/lib/money';
+import { rateText, showMoney } from '../currency';
 import { ProviderLogo } from '../components';
 import { planLine } from '../format';
 import type { WebSubscription } from '../data';
@@ -62,7 +63,7 @@ export function Detail({
     );
   }
 
-  const display = data.spending?.monthly.currency ?? null;
+  const display = data.currency;
   const money = amountLines(sub, display, data.rates);
   const inboxes = (sub.accountIds ?? [])
     .map((a) => data.accounts.find((x) => x.id === a)?.email)
@@ -78,18 +79,25 @@ export function Detail({
         : 'Status unknown';
   const why = sub.verification.state === 'verified' ? '' : reasonText(sub.verification.reasons);
 
+  // In the display currency, with the amount as billed underneath; never relabelled.
+  const amount = sub.price ? showMoney(sub.price, display, data.rates, sub.amountText) : null;
   const rows: [string, string][] = [
     [
       'Amount',
-      sub.price
-        ? sub.price.currency
-          ? formatMoney(sub.price)
-          : `${sub.amountText ?? formatMoney(sub.price)} (currency not confirmed)`
-        : 'No amount stated',
+      !amount
+        ? 'No amount stated'
+        : amount.state === 'unconfirmed'
+          ? `${amount.main} (currency not confirmed)`
+          : amount.state === 'unavailable'
+            ? `${amount.main} as billed (conversion to ${display} unavailable)`
+            : amount.main,
     ],
   ];
-  if (money.original && sub.price?.currency && display && sub.price.currency !== display)
-    rows.push([`In ${display}`, money.main]);
+  if (amount?.state === 'converted' && sub.price?.currency)
+    rows.push([
+      'Billed as',
+      `${amount.original} · ${rateText(sub.price.currency, display, data.rates)}${data.rates?.rateDate ? ` (rate of ${longDate(data.rates.rateDate)})` : ''}`,
+    ]);
   rows.push(
     ['Billing period', sub.interval ? `Billed ${intervalLong(sub.interval)}` : 'Not stated in the emails'],
     ['Next billing date', sub.nextRenewal ? longDate(sub.nextRenewal) : 'Not known yet'],

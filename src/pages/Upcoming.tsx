@@ -15,7 +15,7 @@ type Ready = Extract<DashState, { kind: 'ready' }>;
 export function Upcoming({ state, actions }: { state: Ready; actions: DashActions }) {
   const { data } = state;
   const today = localToday();
-  const display = data.spending?.monthly.currency ?? null;
+  const display = data.currency;
   const active = data.subscriptions.filter((s) => groupOf(s) === 'active' && inInbox(s, state.selectedInbox));
   const dated = sortSubs(
     active.filter((s) => s.nextRenewal && s.nextRenewal >= today),

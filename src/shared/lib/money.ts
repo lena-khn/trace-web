@@ -32,8 +32,16 @@ export function formatMoney({ amount, currency }: Money): string {
   return new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
 }
 
-/** Units of each currency per US dollar, from the backend's exchange_rates (never hardcoded). */
-export type Rates = { perUsd: Record<string, number>; rateDate: string | null };
+/**
+ * Units of each currency per US dollar, from the backend's exchange_rates (never hardcoded), with
+ * the day the source published them, when Trace last saved them and where they came from.
+ */
+export type Rates = {
+  perUsd: Record<string, number>;
+  rateDate: string | null;
+  fetchedAt?: string | null;
+  source?: string | null;
+};
 
 /**
  * The amount in `to`, or null when it can't be converted honestly: no currency, no rate for

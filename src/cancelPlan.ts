@@ -231,10 +231,15 @@ export function toAttempt(row: Row | null): Attempt | null {
   return { id: String(row.id), state, saving, failure: state === 'failed' ? error : null };
 }
 
-/** "You saved …/yr" in the display currency when it converts, else in the plan's own currency. */
+/**
+ * "You saved …/yr" in the display currency when it converts; else in the plan's own currency, saying
+ * the conversion is unavailable (never shown as if it were the display currency).
+ */
 export function savingText(saving: Money, display: string | null, rates: Rates | null): string {
-  const shown = (display && convert(saving, display, rates)) || saving;
-  return `${formatMoney(shown)}/yr`;
+  const converted = display ? convert(saving, display, rates) : null;
+  if (converted) return `${formatMoney(converted)}/yr`;
+  const billed = `${formatMoney(saving)}/yr`;
+  return display && saving.currency !== display ? `${billed} (conversion to ${display} unavailable)` : billed;
 }
 
 /* ---------- Server calls ---------- */

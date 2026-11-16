@@ -246,38 +246,58 @@ export function bySoonest(today: string) {
   };
 }
 
-/** Exchange rates (units per US dollar) and the day they were published. */
+/** Exchange rates (units per US dollar), the day they were published, when saved, and the source. */
 export async function fetchRates(): Promise<Rates | null> {
   if (!supabase) throw new Error('not_configured');
   const { data, error } = await supabase
     .from('exchange_rates')
-    .select('currency, per_usd, rate_date');
+    .select('currency, per_usd, rate_date, fetched_at, source');
   if (error) {
     // Without fresh rates the last saved ones are used (their date is shown); with none, every amount
     // stays in its own currency. Nothing is guessed.
     console.error('[trace] rates not loaded', error.code);
     return await cachedRates();
   }
-  const rows = (data ?? []) as { currency: string; per_usd: number | string; rate_date: string }[];
+  const rows = (data ?? []) as {
+    currency: string;
+    per_usd: number | string;
+    rate_date: string;
+    fetched_at?: string | null;
+    source?: string | null;
+  }[];
   const perUsd: Record<string, number> = {};
   let rateDate: string | null = null;
+  let fetchedAt: string | null = null;
+  let source: string | null = null;
   for (const r of rows) {
     perUsd[r.currency] = Number(r.per_usd);
     if (!rateDate || r.rate_date > rateDate) rateDate = r.rate_date;
+    if (r.fetched_at && (!fetchedAt || r.fetched_at > fetchedAt)) {
+      fetchedAt = r.fetched_at;
+      source = r.source ?? null;
+    }
   }
-  const rates = { perUsd, rateDate };
+  const rates = { perUsd, rateDate, fetchedAt, source };
   await saveRates(rates);
   return rates;
 }
 
 const RATES_KEY = 'trace.rates';
 
-/** The exchange rates saved by the last successful load (this device only). */
+/**
+ * The exchange rates saved by the last successful load (this device only): the extension's storage,
+ * or this browser's localStorage on the Web App.
+ */
 export async function cachedRates(): Promise<Rates | null> {
   try {
-    if (typeof chrome === 'undefined' || !chrome.storage?.local) return null;
-    const saved = (await chrome.storage.local.get(RATES_KEY))[RATES_KEY] as Rates | undefined;
-    return saved?.perUsd ? saved : null;
+    let saved: Rates | undefined;
+    if (typeof chrome !== 'undefined' && chrome.storage?.local)
+      saved = (await chrome.storage.local.get(RATES_KEY))[RATES_KEY] as Rates | undefined;
+    else if (typeof localStorage !== 'undefined') {
+      const text = localStorage.getItem(RATES_KEY);
+      saved = text ? (JSON.parse(text) as Rates) : undefined;
+    }
+    return saved?.perUsd && Object.keys(saved.perUsd).length > 0 ? saved : null;
   } catch {
     return null;
   }
@@ -285,8 +305,10 @@ export async function cachedRates(): Promise<Rates | null> {
 
 async function saveRates(rates: Rates) {
   try {
+    if (Object.keys(rates.perUsd).length === 0) return;
     if (typeof chrome !== 'undefined' && chrome.storage?.local)
       await chrome.storage.local.set({ [RATES_KEY]: rates });
+    else if (typeof localStorage !== 'undefined') localStorage.setItem(RATES_KEY, JSON.stringify(rates));
   } catch {
     // Not saved: the next load fetches them again.
   }

@@ -158,5 +158,6 @@ describe('attempt state and the saving', () => {
     expect(savingText({ amount: 120, currency: 'USD' }, 'PKR', rates)).toMatch(/33,600/);
     // No rate: the original currency, never a made-up conversion.
     expect(savingText({ amount: 120, currency: 'USD' }, 'EUR', rates)).toMatch(/120/);
+    expect(savingText({ amount: 120, currency: 'USD' }, 'EUR', rates)).toMatch(/conversion to EUR unavailable/);
   });
 });

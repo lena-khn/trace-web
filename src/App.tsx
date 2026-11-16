@@ -12,6 +12,7 @@ import { Alerts } from './pages/Alerts';
 import { Payments } from './pages/Payments';
 import { Plans } from './pages/Plans';
 import { Savings } from './pages/Savings';
+import { Settings } from './pages/Settings';
 import { ResetPassword, SignIn } from './pages/SignIn';
 import { Trials } from './pages/Trials';
 import { Upcoming } from './pages/Upcoming';
@@ -35,6 +36,7 @@ const PAGES: { route: Route; label: string; short: string; icon: IconName; tab: 
   { route: { page: 'accounts' }, label: 'Gmail accounts', short: 'Inboxes', icon: 'mail', tab: true },
   { route: { page: 'savings' }, label: 'Savings', short: 'Savings', icon: 'piggy', tab: false },
   { route: { page: 'plans' }, label: 'Plans', short: 'Plans', icon: 'piggy', tab: false },
+  { route: { page: 'settings' }, label: 'Settings', short: 'Settings', icon: 'settings', tab: false },
 ];
 
 export function App() {
@@ -163,12 +165,12 @@ export function Shell({
           <Icon name="inbox" size={16} />
           <span>Read-only Gmail access. Trace can’t send, delete or change your email.</span>
         </div>
-        <Account user={state.user} plan={data.plan} onSignOut={actions.signOut} />
+        <Account user={state.user} plan={data.plan} currency={data.currency} onSignOut={actions.signOut} />
       </aside>
 
       <header className="web-topbar">
         <Brand />
-        <Account user={state.user} plan={data.plan} onSignOut={actions.signOut} compact />
+        <Account user={state.user} plan={data.plan} currency={data.currency} onSignOut={actions.signOut} compact />
       </header>
 
       <div className={`web-body ${page.rail ? 'web-body--rail' : ''} ${page.className ?? ''}`}>
@@ -230,6 +232,8 @@ function pageFor(
       return { main: <Plans state={state} onPurchased={actions.retry} /> };
     case 'savings':
       return { main: <Savings state={state} /> };
+    case 'settings':
+      return { main: <Settings state={state} actions={actions} busy={busy} /> };
     case 'upcoming':
       return { main: <Upcoming state={state} actions={actions} /> };
     case 'trials':
@@ -293,11 +297,13 @@ function NavItem({
 function Account({
   user,
   plan,
+  currency,
   onSignOut,
   compact = false,
 }: {
   user: TraceUser;
   plan: MyPlan | null;
+  currency: string;
   onSignOut: () => void;
   compact?: boolean;
 }) {
@@ -314,12 +320,32 @@ function Account({
           <span className="card__sub card__sub--one-line" title={user.email}>
             {user.email}
           </span>
-          {label && (
-            <a className="tag tag--grey web-account__plan" href={routeHref({ page: 'plans' })} title="See plans">
-              {label}
+          <span className="web-account__tags">
+            {label && (
+              <a className="tag tag--grey web-account__plan" href={routeHref({ page: 'plans' })} title="See plans">
+                {label}
+              </a>
+            )}
+            <a
+              className="tag tag--grey web-account__plan"
+              href={routeHref({ page: 'settings' })}
+              title="Display currency: change it in Settings"
+              aria-label={`Display currency ${currency}. Change it in Settings`}
+            >
+              {currency}
             </a>
-          )}
+          </span>
         </span>
+      )}
+      {compact && (
+        <a
+          className="tag tag--grey"
+          href={routeHref({ page: 'settings' })}
+          title="Display currency: change it in Settings"
+          aria-label={`Display currency ${currency}. Change it in Settings`}
+        >
+          {currency}
+        </a>
       )}
       <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={onSignOut}>
         <Icon name="signOut" size={18} />

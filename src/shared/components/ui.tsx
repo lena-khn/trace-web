@@ -377,7 +377,7 @@ export function amountLines(
     return { main: formatMoney(sub.price), original: null };
   const converted = convert(sub.price, displayCurrency, rates);
   if (!converted)
-    return { main: formatMoney(sub.price), original: `No ${displayCurrency} rate yet` };
+    return { main: formatMoney(sub.price), original: `Conversion to ${displayCurrency} unavailable` };
   return { main: `≈ ${formatMoney(converted)}`, original: formatMoney(sub.price) };
 }
 
