@@ -429,8 +429,8 @@ describe('same Trace account as the extension', () => {
 
   it('without the extension (or another browser), asking returns nothing and never throws', async () => {
     const { askExtension } = await import('../src/extension');
-    expect(await askExtension({ type: 'trace:who' }, 'some-id')).toBeNull();
-    expect(await askExtension({ type: 'trace:who' }, null)).toBeNull();
+    expect(await askExtension({ type: 'trace:who' }, ['some-id'])).toBeNull();
+    expect(await askExtension({ type: 'trace:who' }, [])).toBeNull();
   });
 });
 
@@ -453,5 +453,18 @@ describe('Buy now (Paddle)', () => {
     expect(canBuy(null, false)).toBe(false);
     expect(canBuy('pri_01abc', true)).toBe(false);
     expect(PADDLE_SCRIPT).toBe('https://cdn.paddle.com/paddle/v2/paddle.js');
+  });
+});
+
+describe('extension IDs', () => {
+  it('reads a comma-separated list, store ID first, ignoring anything that is not an extension ID', async () => {
+    const { parseExtensionIds } = await import('../src/extension');
+    expect(parseExtensionIds('dafgildofhjpmkocmeoiofhdldnkdmpl, bdmdbdgnidbjhfleaiaaihdbpgjhpedn')).toEqual([
+      'dafgildofhjpmkocmeoiofhdldnkdmpl',
+      'bdmdbdgnidbjhfleaiaaihdbpgjhpedn',
+    ]);
+    expect(parseExtensionIds('bdmdbdgnidbjhfleaiaaihdbpgjhpedn')).toEqual(['bdmdbdgnidbjhfleaiaaihdbpgjhpedn']);
+    expect(parseExtensionIds('not-an-id, ,https://x')).toEqual([]);
+    expect(parseExtensionIds(undefined)).toEqual([]);
   });
 });

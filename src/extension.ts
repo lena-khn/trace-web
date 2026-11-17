@@ -11,8 +11,18 @@ import { supabase } from './supabase';
  *   backend (web-handoff), exchanged here for this site's OWN session. No session or token is copied.
  */
 
-/** The extension's ID: Chrome Web Store's, or the fixed development ID (VITE_TRACE_EXTENSION_ID). */
-export const extensionId = (import.meta.env.VITE_TRACE_EXTENSION_ID ?? '').trim() || null;
+/**
+ * The extension IDs to talk to (VITE_TRACE_EXTENSION_ID, comma-separated): the Chrome Web Store's
+ * first, then the fixed development ID. Each is asked in turn; the first that answers is used.
+ */
+export function parseExtensionIds(value: string | undefined): string[] {
+  return [...new Set((value ?? '').split(/[\s,]+/).filter((id) => /^[a-p]{32}$/.test(id)))];
+}
+
+export const extensionIds = parseExtensionIds(import.meta.env.VITE_TRACE_EXTENSION_ID);
+
+/** The first configured ID (kept for callers that need one). */
+export const extensionId = extensionIds[0] ?? null;
 
 const WAIT_MS = 1500;
 
@@ -32,7 +42,26 @@ export type ExtensionMessage =
   /** Opens the extension's own Cancel window for this subscription; nothing runs until the user starts it there. */
   | { type: 'trace:cancel'; subscriptionId: string };
 
-export function askExtension(message: ExtensionMessage, id = extensionId): Promise<unknown> {
+/** The ID that answered last, asked first next time. */
+let answering: string | null = null;
+
+/**
+ * Sends the message to each configured extension in turn (the one that answered last first) and
+ * returns the first answer. An ID that isn't installed answers at once with nothing.
+ */
+export async function askExtension(message: ExtensionMessage, ids: string[] = extensionIds): Promise<unknown> {
+  const order = answering && ids.includes(answering) ? [answering, ...ids.filter((i) => i !== answering)] : ids;
+  for (const id of order) {
+    const response = await askOne(message, id);
+    if (response != null) {
+      answering = id;
+      return response;
+    }
+  }
+  return null;
+}
+
+function askOne(message: ExtensionMessage, id: string): Promise<unknown> {
   const r = runtime();
   if (!r || !id) return Promise.resolve(null);
   return new Promise((done) => {
