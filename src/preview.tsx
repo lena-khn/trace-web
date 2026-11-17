@@ -6,7 +6,7 @@ import { sampleStates } from './shared/preview/samples';
 import { mount } from './shared/components/mount';
 import type { ViewState } from './shared/types';
 import './web.css';
-import { Shell } from './App';
+import { LoadingShell, Shell } from './App';
 import { useRoute } from './route';
 import type { DashState } from './useDashboard';
 import { CancelSourceContext, type CancelSource } from './CancelPanel';
@@ -59,7 +59,10 @@ const state: Extract<DashState, { kind: 'ready' }> = {
   user: stress ? { ...base.user, email: 'alexandra.montgomery-wellington.personal@gmail.com' } : base.user,
   selectedInbox: null,
   sync: base.sync,
+  // ?stale=failed|slow and ?failed=alerts,totals preview the load banner.
+  stale: (['failed', 'slow'] as const).find((v) => v === new URLSearchParams(window.location.search).get('stale')) ?? null,
   data: {
+    failed: new URLSearchParams(window.location.search).get('failed')?.split(',').filter(Boolean) ?? [],
     currency: base.spending?.monthly.currency ?? DEFAULT_CURRENCY,
     accounts: stress ? accounts.map((a) => ({ ...a, email: `very.long.inbox.address.${a.email}` })) : accounts,
     spending: base.spending,
@@ -217,6 +220,8 @@ function Preview() {
       savings: savingsIn(state.data.savings, currency, state.data.rates),
     },
   };
+  // ?loading=1 previews the placeholder frame shown before the first data arrives.
+  if (new URLSearchParams(window.location.search).get('loading') === '1') return <LoadingShell route={route} />;
   return (
     <>
       <div style={{ position: 'fixed', zIndex: 9, top: 0, right: 0, background: '#e5383b', color: '#fff', padding: '2px 10px', fontWeight: 700 }}>

@@ -2497,3 +2497,101 @@ a.tag {
   justify-content: space-between;
   gap: var(--gap-s) var(--gap-m);
 }
+
+/* ---------- Loading: the dashboard frame with grey placeholders (no figures until real ones) ---------- */
+
+.web-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-l);
+}
+
+.web-skeleton__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.web-skeleton__bar,
+.web-skeleton__dot {
+  display: block;
+  border-radius: var(--radius-pill);
+  background: var(--glass-strong);
+  animation: web-skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+.web-skeleton__bar--title {
+  width: 160px;
+  height: 28px;
+}
+
+.web-skeleton__bar--label {
+  width: 96px;
+  height: 10px;
+}
+
+.web-skeleton__bar--amount {
+  width: 200px;
+  height: 36px;
+}
+
+.web-skeleton__bar--value {
+  width: 72px;
+  height: 20px;
+}
+
+.web-skeleton__bar--line {
+  flex: 1 1 auto;
+  max-width: 260px;
+  height: 12px;
+}
+
+.web-skeleton__bar--short {
+  width: 64px;
+  height: 12px;
+  margin-left: auto;
+}
+
+.web-skeleton__list {
+  border-radius: var(--radius-card);
+  padding: var(--gap-m) var(--gap-l);
+  display: flex;
+  flex-direction: column;
+}
+
+.web-skeleton__row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-m) 0;
+}
+
+.web-skeleton__row + .web-skeleton__row {
+  border-top: 1px solid var(--divider);
+}
+
+.web-skeleton__dot {
+  width: var(--icon-circle);
+  height: var(--icon-circle);
+  flex: none;
+}
+
+@keyframes web-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-skeleton__bar,
+  .web-skeleton__dot {
+    animation: none;
+  }
+}

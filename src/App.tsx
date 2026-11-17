@@ -21,7 +21,7 @@ import { differentAccounts, type ExtensionUser } from './extension';
 import { useEffect, useState } from 'react';
 import { recordAcceptance, resolveLegalStatus, type LegalStatus } from './legal';
 import { CONSENT_NEEDED, ConsentBox, LegalLinks } from './LegalLinks';
-import { useDashboard, type DashActions, type DashState } from './useDashboard';
+import { PART_LABELS, useDashboard, type DashActions, type DashState } from './useDashboard';
 import { ProPrompts } from './ProPrompt';
 import { ReviewProvider } from './review-context';
 import { Dialog } from './Dialog';
@@ -76,6 +76,8 @@ export function App() {
           extension={extension}
           onContinueAsExtension={actions.continueAsExtension}
         />
+      ) : state.kind === 'loading' ? (
+        <LoadingShell route={route} />
       ) : (
         <Welcome state={state} actions={actions} />
       )}
@@ -92,7 +94,7 @@ function Welcome({
   state,
   actions,
 }: {
-  state: Exclude<DashState, Ready>;
+  state: Exclude<DashState, Ready | { kind: 'loading' }>;
   actions: DashActions;
 }) {
   let body: ReactNode = null;
@@ -109,7 +111,9 @@ function Welcome({
     body = (
       <>
         <div className="hero rise">
-          <h1 className="display">{state.offline ? 'You’re offline' : 'Couldn’t load Trace'}</h1>
+          <h1 className="display">
+            {state.offline ? 'You’re offline' : state.user ? 'Couldn’t load Trace' : 'Couldn’t reach Trace'}
+          </h1>
           <p className="body">
             {state.offline
               ? 'Your subscriptions will load when you’re back online.'
@@ -178,6 +182,102 @@ function LegalGate({ email, onAccepted, onSignOut }: { email: string; onAccepted
         </Button>
         <LegalLinks support />
       </main>
+    </div>
+  );
+}
+
+/**
+ * While the session or the first data load is on its way: the dashboard's own frame (menu, header,
+ * tabs) with grey placeholders where the figures go. No numbers are shown until real ones arrive.
+ */
+export function LoadingShell({ route }: { route: Route }) {
+  return (
+    <div className="surface web">
+      <Glow />
+      <aside className="web-side" aria-label="Trace">
+        <Brand />
+        <nav className="web-nav" aria-label="Pages">
+          {PAGES.map((p) => (
+            <NavItem key={p.route.page} item={p} current={route} />
+          ))}
+        </nav>
+      </aside>
+      <header className="web-topbar">
+        <Brand />
+      </header>
+      <div className="web-body">
+        <main className="web-main" aria-busy="true">
+          <p className="web-skeleton__status" role="status">
+            Loading your dashboard
+          </p>
+          <div className="web-skeleton" aria-hidden="true">
+            <span className="web-skeleton__bar web-skeleton__bar--title" />
+            <div className="web-summary">
+              <div className="web-total glass">
+                <span className="web-skeleton__bar web-skeleton__bar--label" />
+                <span className="web-skeleton__bar web-skeleton__bar--amount" />
+                <span className="web-skeleton__bar web-skeleton__bar--line" />
+              </div>
+              <div className="web-tiles">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="web-tile glass">
+                    <span className="web-skeleton__bar web-skeleton__bar--label" />
+                    <span className="web-skeleton__bar web-skeleton__bar--value" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="web-skeleton__list glass">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="web-skeleton__row">
+                  <span className="web-skeleton__dot" />
+                  <span className="web-skeleton__bar web-skeleton__bar--line" />
+                  <span className="web-skeleton__bar web-skeleton__bar--short" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </main>
+      </div>
+      <nav className="web-tabs" aria-label="Pages">
+        {PAGES.filter((p) => p.tab).map((p) => (
+          <a
+            key={p.route.page}
+            href={routeHref(p.route)}
+            className={`web-tabs__item ${isOn(p.route, route) ? 'web-tabs__item--on' : ''}`}
+          >
+            <Icon name={p.icon} size={20} />
+            {p.short}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** "Couldn't refresh…" or "Some parts didn't load…", with Try again; nothing when all is current. */
+export function LoadBanner({ state, onRetry }: { state: Ready; onRetry: () => void }) {
+  const failedParts = [...new Set((state.data.failed ?? []).map((k) => PART_LABELS[k] ?? k))];
+  const at = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(state.data.at));
+  const offline = state.sync.state === 'offline';
+  let text: string | null = null;
+  if (state.stale === 'failed')
+    text = offline
+      ? `You’re offline. Showing what Trace loaded at ${at}.`
+      : `Couldn’t refresh. Showing what Trace loaded at ${at}.`;
+  else if (state.stale === 'slow') text = `Updating. Showing what Trace loaded at ${at}.`;
+  else if (failedParts.length) text = `Some parts didn’t load: ${failedParts.join(', ')}.`;
+  if (!text) return null;
+  const slow = state.stale === 'slow';
+  return (
+    <div className="web-banner glass rise" role="status">
+      <Icon name={slow ? 'sync' : 'alert'} size={16} className={slow ? 'spin' : undefined} />
+      <span className="body">{text}</span>
+      {!slow && !offline && (
+        <Button variant="ghost" small busy={state.sync.state === 'syncing'} onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }
@@ -270,6 +370,7 @@ export function Shell({
               </Button>
             </div>
           )}
+          <LoadBanner state={state} onRetry={actions.retry} />
           {page.main}
         </main>
         {page.rail && <aside className="web-rail">{page.rail}</aside>}

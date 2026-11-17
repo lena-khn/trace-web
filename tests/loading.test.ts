@@ -1,0 +1,246 @@
+// @vitest-environment jsdom
+import { createElement } from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/* The dashboard's loading states, with every backend call replaced: never a blank page. */
+
+const session = { user: { id: 'user-1', email: 'me@example.com', user_metadata: { full_name: 'Sam Lee' } } };
+const api = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  fetchAccounts: vi.fn(),
+  fetchAlerts: vi.fn(),
+  fetchAllSubscriptions: vi.fn(),
+}));
+
+vi.mock('../src/shared/lib/config', () => ({
+  isConfigured: true,
+  supabaseUrl: 'https://abcd.supabase.co',
+  supabaseAnonKey: 'anon',
+}));
+vi.mock('../src/supabase', () => {
+  const channel = { on: () => channel, subscribe: () => channel };
+  return {
+    MISSING_FUNCTION: 'PGRST202',
+    supabase: {
+      auth: {
+        getSession: api.getSession,
+        onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+        signOut: async () => ({ error: null }),
+      },
+      channel: () => channel,
+      removeChannel: async () => undefined,
+      rpc: async () => ({ data: null, error: null }),
+    },
+  };
+});
+vi.mock('../src/shared/api/data', async (original) => ({
+  ...(await original<typeof import('../src/shared/api/data')>()),
+  fetchAccounts: api.fetchAccounts,
+  fetchSpending: async () => null,
+  fetchSubscriptionSources: async () => new Map(),
+  fetchRates: async () => null,
+  fetchSavings: async () => null,
+  fetchPriceIncreases: async () => [],
+}));
+vi.mock('../src/currency', async (original) => ({
+  ...(await original<typeof import('../src/currency')>()),
+  fetchDisplayCurrency: async () => 'USD',
+  ratesNeedRefresh: () => false,
+  refreshRates: async () => false,
+}));
+vi.mock('../src/shared/api/cancellation', async (original) => ({
+  ...(await original<typeof import('../src/shared/api/cancellation')>()),
+  fetchCardRoutes: async () => ({}),
+  fetchAwaitingProof: async () => [],
+}));
+vi.mock('../src/shared/api/trials', async (original) => ({
+  ...(await original<typeof import('../src/shared/api/trials')>()),
+  fetchActiveTrials: async () => [],
+}));
+vi.mock('../src/data', async (original) => ({
+  ...(await original<typeof import('../src/data')>()),
+  fetchAllSubscriptions: api.fetchAllSubscriptions,
+  fetchMyPlan: async () => null,
+}));
+vi.mock('../src/freemium', async (original) => ({
+  ...(await original<typeof import('../src/freemium')>()),
+  fetchTrialsGate: async () => null,
+  fetchUpcomingGate: async () => null,
+}));
+vi.mock('../src/alerts', async (original) => ({
+  ...(await original<typeof import('../src/alerts')>()),
+  fetchAlerts: api.fetchAlerts,
+}));
+vi.mock('../src/payments', async (original) => ({
+  ...(await original<typeof import('../src/payments')>()),
+  fetchActivity: async () => [],
+  fetchBankCharges: async () => [],
+}));
+vi.mock('../src/extension', async (original) => ({
+  ...(await original<typeof import('../src/extension')>()),
+  extensionUser: async () => null,
+}));
+vi.mock('../src/loadTiming', async (original) => ({
+  ...(await original<typeof import('../src/loadTiming')>()),
+  trackLoad: vi.fn(),
+  watchPageErrors: () => undefined,
+}));
+
+const { useDashboard, SESSION_TIMEOUT_MS, PART_TIMEOUT_MS } = await import('../src/useDashboard');
+const { usableCopy, writeDashboardCopy, readDashboardCopy, clearDashboardCopies, savedSessionUser } = await import(
+  '../src/loadCache'
+);
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Result = ReturnType<typeof useDashboard>;
+let root: Root | null = null;
+function mountHook(): { current: () => Result } {
+  let latest: Result | null = null;
+  function Probe() {
+    latest = useDashboard();
+    return null;
+  }
+  root = createRoot(document.createElement('div'));
+  act(() => root!.render(createElement(Probe)));
+  return { current: () => latest! };
+}
+const flush = () => act(async () => {
+  await vi.advanceTimersByTimeAsync(0);
+});
+
+const inbox = { id: 'inbox-1', email: 'me@example.com', status: 'active', scanning: false };
+const never = () => new Promise<never>(() => undefined);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  api.getSession.mockResolvedValue({ data: { session } });
+  api.fetchAccounts.mockResolvedValue([inbox]);
+  api.fetchAlerts.mockResolvedValue([]);
+  api.fetchAllSubscriptions.mockResolvedValue([]);
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+describe('dashboard loading', () => {
+  it('a session read that never finishes ends in Try again, not a blank page', async () => {
+    api.getSession.mockImplementation(never);
+    const hook = mountHook();
+    expect(hook.current().state.kind).toBe('loading');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_TIMEOUT_MS + 10);
+    });
+    expect(hook.current().state).toMatchObject({ kind: 'error', user: null });
+  });
+
+  it('shows the saved copy at once, before the session check and the fresh load finish', async () => {
+    localStorage.setItem('sb-abcd-auth-token', JSON.stringify({ refresh_token: 'r', user: session.user }));
+    writeDashboardCopy('user-1', { at: new Date().toISOString(), accounts: [inbox], subscriptions: [], currency: 'EUR' });
+    api.getSession.mockImplementation(never);
+    api.fetchAccounts.mockImplementation(never);
+    const hook = mountHook();
+    const state = hook.current().state;
+    expect(state.kind).toBe('ready');
+    expect(state.kind === 'ready' && state.data.currency).toBe('EUR');
+  });
+
+  it('one part failing still shows the page, naming what did not load', async () => {
+    api.fetchAlerts.mockRejectedValue(new Error('alerts: 500 boom'));
+    const hook = mountHook();
+    await flush();
+    const state = hook.current().state;
+    expect(state.kind).toBe('ready');
+    expect(state.kind === 'ready' && state.data.failed).toEqual(['alerts']);
+    expect(state.kind === 'ready' && state.stale).toBeNull();
+  });
+
+  it('a part that never answers is given up on, and the page shows', async () => {
+    api.fetchAlerts.mockImplementation(never);
+    const hook = mountHook();
+    await flush();
+    expect(hook.current().state.kind).toBe('loading');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PART_TIMEOUT_MS + 10);
+    });
+    const state = hook.current().state;
+    expect(state.kind === 'ready' && state.data.failed).toEqual(['alerts']);
+  });
+
+  it('the inbox list failing with nothing saved shows Try again, and Try again recovers', async () => {
+    api.fetchAccounts.mockRejectedValueOnce(new Error('accounts: 500'));
+    const hook = mountHook();
+    await flush();
+    expect(hook.current().state).toMatchObject({ kind: 'error', user: { email: 'me@example.com' } });
+    act(() => hook.current().actions.retry());
+    await flush();
+    expect(hook.current().state.kind).toBe('ready');
+  });
+
+  it('a failed refresh keeps the figures on screen and says they are not current', async () => {
+    const hook = mountHook();
+    await flush();
+    api.fetchAccounts.mockRejectedValueOnce(new Error('accounts: 503'));
+    act(() => hook.current().actions.retry());
+    await flush();
+    const state = hook.current().state;
+    expect(state.kind === 'ready' && state.stale).toBe('failed');
+  });
+
+  it('several reload signals at once make one load, not several', async () => {
+    mountHook();
+    await flush();
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(1);
+    api.fetchAccounts.mockImplementation(never);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+      window.dispatchEvent(new Event('online'));
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('a full load is saved for the next visit; sign-out removes it', async () => {
+    const hook = mountHook();
+    await flush();
+    expect(readDashboardCopy('user-1')).not.toBeNull();
+    act(() => hook.current().actions.signOut());
+    expect(readDashboardCopy('user-1')).toBeNull();
+  });
+
+  it('a load with a failed part is not saved as the next visit’s copy', async () => {
+    api.fetchAlerts.mockRejectedValue(new Error('alerts: 500'));
+    mountHook();
+    await flush();
+    expect(readDashboardCopy('user-1')).toBeNull();
+  });
+});
+
+describe('saved copy', () => {
+  const copy = (at: string) => JSON.stringify({ v: 1, data: { at, accounts: [], subscriptions: [] } });
+  it('accepts a recent copy of the current shape only', () => {
+    const now = Date.parse('2026-11-18T12:00:00Z');
+    expect(usableCopy(copy('2026-11-18T11:00:00Z'), now)).not.toBeNull();
+    expect(usableCopy(copy('2026-11-01T11:00:00Z'), now)).toBeNull();
+    expect(usableCopy(JSON.stringify({ v: 0, data: { at: '2026-11-18T11:00:00Z', accounts: [], subscriptions: [] } }), now)).toBeNull();
+    expect(usableCopy('not json', now)).toBeNull();
+    expect(usableCopy(null, now)).toBeNull();
+  });
+  it('the saved session gives the account only with a refresh token, and never on a sign-in return', () => {
+    localStorage.setItem('sb-abcd-auth-token', JSON.stringify({ refresh_token: 'r', user: session.user }));
+    expect(savedSessionUser('https://tracemoney.app/overview')).toEqual({
+      id: 'user-1',
+      user: { email: 'me@example.com', name: 'Sam' },
+    });
+    expect(savedSessionUser('https://tracemoney.app/?code=abc')).toBeNull();
+    localStorage.setItem('sb-abcd-auth-token', JSON.stringify({ user: session.user }));
+    expect(savedSessionUser('https://tracemoney.app/overview')).toBeNull();
+    clearDashboardCopies();
+  });
+});

@@ -160,7 +160,9 @@ export function Overview({
           {!spending && active.length > 0 && (
             <p className="note">
               <Icon name="alert" size={14} />
-              No {display} total right now: an exchange rate is missing.
+              {data.failed?.includes('totals')
+                ? 'The total didn’t load. Try again.'
+                : `No ${display} total right now: an exchange rate is missing.`}
             </p>
           )}
           {spending?.yearly && <p className="body">{formatMoney(spending.yearly)} a year</p>}

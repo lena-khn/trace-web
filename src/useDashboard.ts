@@ -48,6 +48,8 @@ import { reportCancelled } from './cancel';
 import { continueFromExtension, extensionUser, type ExtensionUser } from './extension';
 import { supabase } from './supabase';
 import { legacyAddress, navigate, parseRoute, routeHref } from './route';
+import { clearDashboardCopies, readDashboardCopy, savedSessionUser, writeDashboardCopy } from './loadCache';
+import { errorKind, requestId, sinceStart, trackLoad, watchPageErrors } from './loadTiming';
 
 /** A burst of changes (a scan saving many rows) becomes one reload. */
 const LIVE_DEBOUNCE_MS = 800;
@@ -57,6 +59,28 @@ const FOCUS_RELOAD_MS = 60_000;
 const SCANNING_REFRESH_MS = 15_000;
 /** Otherwise refresh this often while the tab is visible (and whenever it comes back into view). */
 const IDLE_REFRESH_MS = 5 * 60_000;
+/** Reading the saved session (which may renew it over the network) gets this long, then Try again. */
+export const SESSION_TIMEOUT_MS = 10_000;
+/** One optional part of the dashboard (alerts, savings…) gets this long; then the page shows without it. */
+export const PART_TIMEOUT_MS = 8_000;
+/** A refresh behind a saved copy taking longer than this says so on the page. */
+const SLOW_REFRESH_MS = 4_000;
+
+/** The parts that can fail on their own, in words for the "didn't load" line. */
+export const PART_LABELS: Record<string, string> = {
+  totals: 'monthly total',
+  trials: 'free trials',
+  savings: 'savings',
+  plan: 'plan',
+  cancellation: 'cancellation options',
+  price_increases: 'price increases',
+  alerts: 'alerts',
+  activity: 'payment activity',
+  bank_charges: 'bank charges',
+  upcoming: 'upcoming charges',
+  currency: 'display currency',
+  inboxes: 'inbox names',
+};
 
 export type Dashboard = {
   /**
@@ -89,6 +113,8 @@ export type Dashboard = {
   upcomingGate: UpcomingGate | null;
   /** The same for free trials. */
   trialsGate: TrialsGate | null;
+  /** Parts that didn't load this time (keys of PART_LABELS); the rest of the page still shows. */
+  failed?: string[];
   at: string;
 };
 
@@ -96,13 +122,19 @@ export type DashState =
   | { kind: 'not-configured' }
   | { kind: 'loading' }
   | { kind: 'signed-out' }
-  | { kind: 'error'; user: TraceUser; offline: boolean }
+  /** user null: the saved session itself couldn't be read (Try again reloads the page). */
+  | { kind: 'error'; user: TraceUser | null; offline: boolean }
   | {
       kind: 'ready';
       user: TraceUser;
       data: Dashboard;
       sync: SyncStatus;
       selectedInbox: string | null;
+      /**
+       * 'failed': the last refresh failed, so these are the figures from data.at. 'slow': a saved copy
+       * is shown and its refresh is taking a while. null: current.
+       */
+      stale: 'failed' | 'slow' | null;
     };
 
 export type DashActions = {
@@ -151,11 +183,21 @@ export function useDashboard(): {
   /** The Trace extension's signed-in account in this Chrome, or null. */
   extension: ExtensionUser | null;
 } {
-  const [user, setUser] = useState<TraceUser | null | undefined>(supabase ? undefined : null);
-  const [userId, setUserId] = useState<string | null>(null);
+  // The account this browser was signed in as shows at once (with its saved copy); the session check
+  // below confirms it, or signs out.
+  const [saved] = useState(() =>
+    supabase && typeof window !== 'undefined' ? savedSessionUser(window.location.href) : null,
+  );
+  const [user, setUser] = useState<TraceUser | null | undefined>(supabase ? saved?.user : null);
+  const [userId, setUserId] = useState<string | null>(saved?.id ?? null);
   const [data, setData] = useState<Dashboard | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [sessionStuck, setSessionStuck] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const dataRef = useRef<{ data: Dashboard; inbox: string | null } | null>(null);
+  const inflight = useRef<{ promise: Promise<void>; inbox: string | null; id: number } | null>(null);
+  const timing = useRef<{ session?: number; cached?: number; fresh?: number; sent: boolean }>({ sent: false });
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   /** 'sign-in', 'gmail', or 'disconnect:<id>' while that runs. */
   const [busy, setBusy] = useState<string | null>(null);
@@ -174,9 +216,15 @@ export function useDashboard(): {
     // Connected: straight to the dashboard, where the scan's real progress shows. A failure goes to
     // the Gmail accounts page, where it can be tried again.
     if (gmail) navigate(routeHref({ page: gmail.status === 'connected' ? 'overview' : 'accounts' }), { replace: true });
-    void supabase.auth.getSession().then(async ({ data: s }) => {
+    watchPageErrors();
+    const started = sinceStart();
+    // Never wait forever: renewing an expired session is a network call that can stall.
+    void withTimeout(supabase.auth.getSession(), SESSION_TIMEOUT_MS, 'session').then(async ({ data: s }) => {
+      timing.current.session = sinceStart() - started;
+      setSessionStuck(false);
       setUser(s.session ? toUser(s.session.user) : null);
       setUserId(s.session?.user.id ?? null);
+      if (!s.session) clearDashboardCopies();
       if (gmail?.status === 'connected' && s.session) {
         await startScan(gmail.accountId);
         setNotice({ tone: 'info', text: 'Gmail connected. Trace is reading it now; subscriptions appear as they’re confirmed.' });
@@ -196,8 +244,15 @@ export function useDashboard(): {
         const clean = cleanAddress(window.location.href);
         if (clean) window.history.replaceState(null, '', clean);
       }
+    }, (caught: unknown) => {
+      // With a saved account, its copy stays on screen and the data loads report their own errors;
+      // without one, the page says Trace can't be reached instead of staying blank.
+      console.error('[trace] session not read', errorKind(caught));
+      trackLoad('dashboard_error', { step: 'session', error_code: errorKind(caught) });
+      setSessionStuck(true);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSessionStuck(false);
       setUser(session ? toUser(session.user) : null);
       setUserId(session?.user.id ?? null);
     });
@@ -218,97 +273,152 @@ export function useDashboard(): {
     };
   }, [userId]);
 
-  const load = useCallback(async () => {
-    const id = ++loadId.current;
+  /**
+   * Loads the dashboard. A load already running for the same inbox is shared, not repeated (the
+   * timer, the tab coming back and a live change can all ask at once); `fresh` starts a new one
+   * (after a change the user made, or Retry). Only the inbox list and the subscriptions are needed to
+   * show the page; every other part has its own time limit and, if it fails, the page shows without
+   * it and says so.
+   */
+  const load = useCallback((fresh = false): Promise<void> => {
     const inbox = inboxRef.current;
+    if (!fresh && inflight.current && inflight.current.inbox === inbox) return inflight.current.promise;
+    const id = ++loadId.current;
+    const rid = requestId();
+    const started = sinceStart();
     setLoading(true);
-    try {
-      // Inboxes first: the total counts only connected inboxes (plus hand-added subscriptions).
-      const accountsLoad = fetchAccounts();
-      const trialsLoad = fetchTrialsGate().catch(() => null);
-      const [
-        currency,
-        accounts,
-        spending,
-        rows,
-        sources,
-        rates,
-        trials,
-        savings,
-        plan,
-        cardRoutes,
-        awaitingProof,
-        priceIncreases,
-        alerts,
-        activity,
-        bankCharges,
-        upcomingGate,
-        trialsGated,
-      ] = await withTimeout(
-        Promise.all([
-          fetchDisplayCurrency().catch(() => null),
-          accountsLoad,
-          accountsLoad.then((list) => fetchSpending(inbox, list.map((a) => a.id))),
-          fetchAllSubscriptions(),
-          fetchSubscriptionSources().catch(() => new Map<string, string[]>()),
-          fetchRates(),
-          // Trials come from get_trials_gate; before that database update, read as before.
-          trialsLoad.then((gated) => (gated ? gated.trials : fetchActiveTrials().catch(() => [] as Trial[]))),
-          fetchSavings().catch(() => null),
-          fetchMyPlan().catch(() => null),
-          fetchCardRoutes().catch(() => ({}) as Record<string, CardRoute>),
-          fetchAwaitingProof().catch(() => [] as string[]),
-          fetchPriceIncreases().catch(() => [] as PriceIncrease[]),
-          fetchAlerts().catch(() => null),
-          fetchActivity().catch(() => null),
-          fetchBankCharges().catch(() => null),
-          fetchUpcomingGate().catch(() => null),
-          trialsLoad,
-        ]),
-        LOAD_TIMEOUT_MS,
-        'load',
-      );
-      if (id !== loadId.current) return;
-      // Subscriptions found only by a disconnected inbox are kept in the database but not shown.
-      const connected = new Set(accounts.map((a) => a.id));
-      const withInboxes = (withSources(rows, sources, accounts) as WebSubscription[]).filter((s) =>
-        fromConnectedInbox(s, connected),
-      );
-      const shownIds = new Set(withInboxes.map((s) => s.id));
-      if (inbox && !accounts.some((a) => a.id === inbox)) {
-        inboxRef.current = null;
-        setSelectedInbox(null);
+    const promise = (async () => {
+      const failedParts: string[] = [];
+      /** An optional part: its own time limit; on failure, `fallback` and its name in failedParts. */
+      const part = <T,>(name: string, work: Promise<T>, fallback: T): Promise<T> =>
+        withTimeout(work, PART_TIMEOUT_MS, name).catch((caught: unknown) => {
+          failedParts.push(name);
+          console.warn(`[trace] ${rid} ${name} not loaded`, errorKind(caught));
+          return fallback;
+        });
+      // The previous figures for the same inbox stand in for a total that didn't load this time.
+      const previous = dataRef.current && dataRef.current.inbox === inbox ? dataRef.current.data : null;
+      try {
+        // Inboxes first: the total counts only connected inboxes (plus hand-added subscriptions).
+        const accountsLoad = fetchAccounts();
+        const trialsLoad = fetchTrialsGate().catch(() => null);
+        const [
+          currency,
+          accounts,
+          spending,
+          rows,
+          sources,
+          rates,
+          trials,
+          savings,
+          plan,
+          cardRoutes,
+          awaitingProof,
+          priceIncreases,
+          alerts,
+          activity,
+          bankCharges,
+          upcomingGate,
+          trialsGated,
+        ] = await withTimeout(
+          Promise.all([
+            part('currency', fetchDisplayCurrency(), null),
+            accountsLoad,
+            accountsLoad.then((list) =>
+              part('totals', fetchSpending(inbox, list.map((a) => a.id)), previous?.spending ?? null),
+            ),
+            fetchAllSubscriptions(),
+            part('inboxes', fetchSubscriptionSources(), new Map<string, string[]>()),
+            // Never fails: without fresh rates the saved ones (or none) are used, and that is shown.
+            fetchRates().catch(() => null),
+            // Trials come from get_trials_gate; before that database update, read as before.
+            part(
+              'trials',
+              trialsLoad.then((gated) => (gated ? gated.trials : fetchActiveTrials())),
+              previous?.trials ?? ([] as Trial[]),
+            ),
+            part('savings', fetchSavings(), previous?.savings ?? null),
+            part('plan', fetchMyPlan(), previous?.plan ?? null),
+            part('cancellation', fetchCardRoutes(), previous?.cardRoutes ?? ({} as Record<string, CardRoute>)),
+            part('cancellation', fetchAwaitingProof(), previous?.awaitingProof ?? ([] as string[])),
+            part('price_increases', fetchPriceIncreases(), previous?.priceIncreases ?? ([] as PriceIncrease[])),
+            part('alerts', fetchAlerts(), previous?.alerts ?? null),
+            part('activity', fetchActivity(), previous?.activity ?? null),
+            part('bank_charges', fetchBankCharges(), previous?.bankCharges ?? null),
+            part('upcoming', fetchUpcomingGate(), previous?.upcomingGate ?? null),
+            withTimeout(trialsLoad, PART_TIMEOUT_MS, 'trials').catch(() => null),
+          ]),
+          LOAD_TIMEOUT_MS,
+          'load',
+        );
+        if (id !== loadId.current) return;
+        // Subscriptions found only by a disconnected inbox are kept in the database but not shown.
+        const connected = new Set(accounts.map((a) => a.id));
+        const withInboxes = (withSources(rows, sources, accounts) as WebSubscription[]).filter((s) =>
+          fromConnectedInbox(s, connected),
+        );
+        const shownIds = new Set(withInboxes.map((s) => s.id));
+        if (inbox && !accounts.some((a) => a.id === inbox)) {
+          inboxRef.current = null;
+          setSelectedInbox(null);
+        }
+        // The server's totals are in the profile currency. Read separately, the two can disagree for a
+        // moment (a change on another device): the totals are then shown converted, never mixed.
+        const display = currency ?? previous?.currency ?? spending?.monthly.currency ?? DEFAULT_CURRENCY;
+        const next: Dashboard = {
+          currency: display,
+          accounts,
+          spending: spendingIn(spending, display, rates),
+          subscriptions: withInboxes,
+          rates,
+          trials: trials.filter((t) => t.accountIds.length === 0 || t.accountIds.some((a) => connected.has(a))),
+          savings: savingsIn(savings, display, rates),
+          plan,
+          cardRoutes,
+          awaitingProof,
+          priceIncreases: priceIncreases.filter((p) => shownIds.has(p.subscriptionId)),
+          alerts,
+          activity,
+          bankCharges,
+          upcomingGate,
+          trialsGate: trialsGated?.gate ?? previous?.trialsGate ?? null,
+          failed: [...new Set(failedParts)],
+          at: new Date().toISOString(),
+        };
+        dataRef.current = { data: next, inbox };
+        setData(next);
+        setFailed(false);
+        // Kept for the next visit: every inbox only, and only when every part loaded.
+        const uid = (await supabase?.auth.getSession())?.data.session?.user.id;
+        if (uid && inbox == null && failedParts.length === 0) writeDashboardCopy(uid, next);
+        const ms = sinceStart() - started;
+        console.info(`[trace] ${rid} load ${ms}ms`, failedParts.length ? `failed: ${failedParts.join(',')}` : 'ok');
+        if (!timing.current.sent) {
+          timing.current.sent = true;
+          timing.current.fresh = sinceStart();
+          trackLoad('dashboard_loaded', {
+            request_id: rid,
+            ms_session: timing.current.session ?? -1,
+            ms_cached: timing.current.cached ?? -1,
+            ms_fresh: timing.current.fresh,
+            ms_load: ms,
+            failed_count: failedParts.length,
+            ...(failedParts.length ? { step: failedParts.slice(0, 4).join(',') } : {}),
+          });
+        }
+      } catch (caught) {
+        if (id !== loadId.current) return;
+        const kind = errorKind(caught);
+        console.error(`[trace] ${rid} load failed after ${sinceStart() - started}ms`, kind);
+        trackLoad('dashboard_error', { step: 'load', error_code: kind, request_id: rid });
+        setFailed(true);
+      } finally {
+        if (id === loadId.current) setLoading(false);
+        if (inflight.current?.id === id) inflight.current = null;
       }
-      // The server's totals are in the profile currency. Read separately, the two can disagree for a
-      // moment (a change on another device): the totals are then shown converted, never mixed.
-      const display = currency ?? spending?.monthly.currency ?? DEFAULT_CURRENCY;
-      setData({
-        currency: display,
-        accounts,
-        spending: spendingIn(spending, display, rates),
-        subscriptions: withInboxes,
-        rates,
-        trials: trials.filter((t) => t.accountIds.length === 0 || t.accountIds.some((a) => connected.has(a))),
-        savings: savingsIn(savings, display, rates),
-        plan,
-        cardRoutes,
-        awaitingProof,
-        priceIncreases: priceIncreases.filter((p) => shownIds.has(p.subscriptionId)),
-        alerts,
-        activity,
-        bankCharges,
-        upcomingGate,
-        trialsGate: trialsGated?.gate ?? null,
-        at: new Date().toISOString(),
-      });
-      setFailed(false);
-    } catch (caught) {
-      if (id !== loadId.current) return;
-      console.error('[trace] load failed', caught instanceof Error ? caught.message : 'unknown');
-      setFailed(true);
-    } finally {
-      if (id === loadId.current) setLoading(false);
-    }
+    })();
+    inflight.current = { promise, inbox, id };
+    return promise;
   }, []);
 
   // Exchange rates more than a day old: ask the backend to refresh them once (it fetches at most
@@ -326,15 +436,31 @@ export function useDashboard(): {
     if (data && (data.currency === undefined || data.alerts === undefined || data.activity === undefined || data.bankCharges === undefined)) void load();
   }, [data, load]);
 
-  // A different account (or signing out) never shows the previous account's data.
+  // A different account (or signing out) never shows the previous account's data. The last copy this
+  // browser saved for this account shows at once; the fresh load replaces it.
   useEffect(() => {
     loadId.current++;
+    inflight.current = null;
     inboxRef.current = null;
+    dataRef.current = null;
     setSelectedInbox(null);
-    setData(null);
     setFailed(false);
+    const copy = userId ? readDashboardCopy<Dashboard>(userId) : null;
+    setData(copy);
+    if (copy) {
+      dataRef.current = { data: copy, inbox: null };
+      timing.current.cached ??= sinceStart();
+    }
     if (userId) void load();
   }, [userId, load]);
+
+  // A saved copy whose refresh is slow says so (only after a few seconds: a quick refresh never flickers).
+  useEffect(() => {
+    setSlow(false);
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_REFRESH_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   // Back to the tab: the plan may have changed elsewhere (bought on another device, refunded,
   // expired). Everything is read again, the plan and what it shows included, at most once a minute.
@@ -399,18 +525,16 @@ export function useDashboard(): {
       () => document.visibilityState === 'visible' && void load(),
       scanning ? SCANNING_REFRESH_MS : IDLE_REFRESH_MS,
     );
-    const onVisible = () => document.visibilityState === 'visible' && void load();
+    // Coming back to the tab is handled once, above (at most once a minute): not again here.
     const onOnline = () => {
       setOffline(false);
       void load();
     };
     const onOffline = () => setOffline(true);
-    document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
@@ -493,7 +617,10 @@ export function useDashboard(): {
           else navigate(routeHref({ page: 'overview' }), { replace: true });
         });
     },
-    signOut: () => void signOut(),
+    signOut: () => {
+      clearDashboardCopies();
+      void signOut();
+    },
     reportCancelled: (subscriptionId) => {
       if (busy) return;
       setBusy(`cancel:${subscriptionId}`);
@@ -530,7 +657,7 @@ export function useDashboard(): {
     selectInbox: (id) => {
       inboxRef.current = id;
       setSelectedInbox(id);
-      void load();
+      void load(true);
     },
     setCurrency: (code) => {
       if (!data || code === data.currency || busy === 'currency') return;
@@ -558,14 +685,16 @@ export function useDashboard(): {
         )
         .finally(() => setBusy(null));
     },
-    retry: () => void load(),
+    // A session that couldn't be read is only retried by starting the page again.
+    retry: () => (sessionStuck && !data ? window.location.reload() : void load(true)),
     notify: (text) => setNotice({ tone: 'info', text }),
     dismissNotice: () => setNotice(null),
   };
 
   let state: DashState;
   if (!supabase) state = { kind: 'not-configured' };
-  else if (user === undefined) state = { kind: 'loading' };
+  else if (user === undefined)
+    state = sessionStuck || offline ? { kind: 'error', user: null, offline } : { kind: 'loading' };
   else if (user === null) state = { kind: 'signed-out' };
   else if (!data)
     state = failed || offline ? { kind: 'error', user, offline } : { kind: 'loading' };
@@ -576,6 +705,7 @@ export function useDashboard(): {
       data,
       selectedInbox,
       sync: offline ? { state: 'offline' } : loading ? { state: 'syncing' } : { state: 'synced', at: data.at },
+      stale: failed || offline ? 'failed' : loading && slow ? 'slow' : null,
     };
 
   return { state, busy, notice, actions, extension };
