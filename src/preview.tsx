@@ -30,16 +30,29 @@ function daysAgo(n: number): Date {
 const free = new URLSearchParams(window.location.search).get('plan') === 'free';
 const accounts = free ? base.accounts.slice(0, 1) : base.accounts;
 
+// ?stress=1: long merchant and plan names, large amounts and a long email, to find layout breaks.
+const stress = new URLSearchParams(window.location.search).get('stress') === '1';
+const LONG = 'Adobe Creative Cloud All Apps Photography Plan International Edition';
+function stretch<T extends { provider: string; plan: string | null; price: { amount: number; currency: string | null } | null }>(s: T, i: number): T {
+  if (!stress) return s;
+  return {
+    ...s,
+    provider: i % 2 === 0 ? `${LONG} ${i}` : `Supercalifragilisticexpialidocious${s.provider}Subscriptions`,
+    plan: 'Premium Family Annual Plan with Extra Member Add-on',
+    price: s.price ? { ...s.price, amount: s.price.amount * 1234.56 } : null,
+  };
+}
+
 const state: Extract<DashState, { kind: 'ready' }> = {
   kind: 'ready',
-  user: base.user,
+  user: stress ? { ...base.user, email: 'alexandra.montgomery-wellington.personal@gmail.com' } : base.user,
   selectedInbox: null,
   sync: base.sync,
   data: {
     currency: base.spending?.monthly.currency ?? DEFAULT_CURRENCY,
-    accounts,
+    accounts: stress ? accounts.map((a) => ({ ...a, email: `very.long.inbox.address.${a.email}` })) : accounts,
     spending: base.spending,
-    subscriptions: base.subscriptions.map((s, i) => ({
+    subscriptions: base.subscriptions.map(stretch).map((s, i) => ({
       ...s,
       ended: false,
       logoUrl: null,

@@ -24,6 +24,7 @@
   --web-dialog-solid: #141416;
   --web-facts-key: 150px;
   --web-col-amount: 150px;
+  --web-detail-name-min: 140px;
   --web-col-date: 160px;
   --web-col-status: 150px;
   --web-col-action: 130px;
@@ -404,11 +405,13 @@ a.button--ghost {
 }
 
 .web-tile__value {
-  /* An amount never splits across lines: it shrinks a little in a narrow tile instead. */
-  font-size: clamp(var(--fs-title), 16cqi, var(--fs-stat));
+  /* An amount shrinks in a narrow tile. A very large one breaks only at its spaces ("≈ PKR" |
+     "9,499,198"), never inside the number, and never runs past the tile's edge. */
+  font-size: clamp(var(--fs-body), 16cqi, var(--fs-stat));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 
 /* The next 7 days as a row of cards. */
@@ -568,9 +571,11 @@ a.button--ghost {
 .web-toolbar__right {
   display: flex;
   gap: var(--gap-s);
-  flex: 1;
+  /* Never narrower than search + sort: when they don't fit beside the filters, they move to their
+     own line. (Shrinking let them spill left over the filter chips with a subscription open.) */
+  flex: 1 0 auto;
   justify-content: flex-end;
-  min-width: 0;
+  max-width: 100%;
 }
 
 .web-search {
@@ -958,9 +963,16 @@ a.web-account__plan:hover {
 
 .web-detail__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-m);
   width: 100%;
+}
+
+/* The name keeps a readable width; a large amount moves under it instead of squeezing it. */
+.web-detail__head > .card__text {
+  flex: 1 1 var(--web-detail-name-min);
+  min-width: 0;
 }
 
 .web-detail__name {
@@ -1103,6 +1115,11 @@ a.web-account__plan:hover {
     flex-direction: column;
   }
 
+  /* The icon column has no room for "Privacy Policy" etc.; Settings lists the same links. */
+  .web-side__legal {
+    display: none;
+  }
+
   .web-body--rail {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1122,6 +1139,46 @@ a.web-account__plan:hover {
   .web-body--detail .web-rail {
     display: flex;
     align-items: stretch;
+  }
+}
+
+/* With a subscription open beside the list (1280-1599px) the table's fixed columns left the name
+   ~50px ("A…"). There, rows stack as on phones: name and action on top, amount and date below. */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  .web-body--detail .web-table__head {
+    display: none;
+  }
+
+  .web-body--detail .web-table__row,
+  .web-body--detail .web-table__row--status {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-areas:
+      'merchant merchant action'
+      'amount date date'
+      'status status status';
+    row-gap: var(--gap-s);
+  }
+
+  .web-body--detail .web-table__merchant {
+    grid-area: merchant;
+  }
+
+  .web-body--detail .web-table__amount {
+    grid-area: amount;
+  }
+
+  .web-body--detail .web-table__date {
+    grid-area: date;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .web-body--detail .web-table__status {
+    grid-area: status;
+  }
+
+  .web-body--detail .web-table__row > .web-table__end {
+    grid-area: action;
   }
 }
 
@@ -1233,6 +1290,13 @@ a.web-account__plan:hover {
     color: var(--red);
   }
 
+  /* "Subscriptions" was 2px wider than a tab on a 320px phone. */
+  @media (max-width: 359px) {
+    .web-tabs__item {
+      letter-spacing: -0.02em;
+    }
+  }
+
   .web-tabs__item:focus-visible {
     outline: 2px solid var(--red);
     outline-offset: -4px;
@@ -1247,13 +1311,16 @@ a.web-account__plan:hover {
     display: none;
   }
 
+  /* Three tracks so each line sizes on its own: the action button only sets the last track, the
+     amount only the first. A long date line ("Failed Nov 16 · Retry Nov 21") used to share a
+     track with the action and squeezed the merchant name to one word per line. */
   .web-table__row,
   .web-table__row--status {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
     grid-template-areas:
-      'merchant action'
-      'amount date'
-      'status status';
+      'merchant merchant action'
+      'amount date date'
+      'status status status';
     row-gap: var(--gap-s);
   }
 
@@ -2201,6 +2268,15 @@ a.tag {
 
   .web-section-head {
     flex-wrap: nowrap;
+  }
+
+  /* A heading with filter chips: the chips take their own line, the title keeps its width. */
+  .web-section-head:has(> .chips) {
+    flex-wrap: wrap;
+  }
+
+  .web-section-head:has(> .chips) > .chips {
+    flex-basis: 100%;
   }
 
   .web-section-head .section__title {
