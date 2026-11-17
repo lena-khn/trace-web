@@ -198,6 +198,8 @@ export function useDashboard(): {
   const dataRef = useRef<{ data: Dashboard; inbox: string | null } | null>(null);
   const inflight = useRef<{ promise: Promise<void>; inbox: string | null; id: number } | null>(null);
   const timing = useRef<{ session?: number; cached?: number; fresh?: number; sent: boolean }>({ sent: false });
+  /** When a load last finished (or a tab-return reload started): the tab coming back skips a reload within a minute. */
+  const lastLoadAt = useRef(0);
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine);
   /** 'sign-in', 'gmail', or 'disconnect:<id>' while that runs. */
   const [busy, setBusy] = useState<string | null>(null);
@@ -386,6 +388,7 @@ export function useDashboard(): {
           at: new Date().toISOString(),
         };
         dataRef.current = { data: next, inbox };
+        lastLoadAt.current = Date.now();
         setData(next);
         setFailed(false);
         // Kept for the next visit: every inbox only, and only when every part loaded.
@@ -464,12 +467,12 @@ export function useDashboard(): {
 
   // Back to the tab: the plan may have changed elsewhere (bought on another device, refunded,
   // expired). Everything is read again, the plan and what it shows included, at most once a minute.
-  const lastFocusLoad = useRef(0);
   useEffect(() => {
     if (!userId) return;
     const onVisible = () => {
-      if (document.visibilityState !== 'visible' || Date.now() - lastFocusLoad.current < FOCUS_RELOAD_MS) return;
-      lastFocusLoad.current = Date.now();
+      // Data loaded less than a minute ago (by any load, the first one included) is fresh enough.
+      if (document.visibilityState !== 'visible' || Date.now() - lastLoadAt.current < FOCUS_RELOAD_MS) return;
+      lastLoadAt.current = Date.now();
       void load();
     };
     document.addEventListener('visibilitychange', onVisible);

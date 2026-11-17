@@ -206,6 +206,21 @@ describe('dashboard loading', () => {
     expect(api.fetchAccounts).toHaveBeenCalledTimes(2);
   });
 
+  it('coming back to the tab right after a load does not load again', async () => {
+    mountHook();
+    await flush();
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(1);
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    await flush();
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    await flush();
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(2);
+  });
+
   it('a full load is saved for the next visit; sign-out removes it', async () => {
     const hook = mountHook();
     await flush();
