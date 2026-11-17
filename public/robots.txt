@@ -1,0 +1,22 @@
+# Trace Web App (tracemoney.app)
+# Public: the sign-in page and the three legal pages.
+# Everything else is the signed-in dashboard, which has nothing for search engines.
+User-agent: *
+Allow: /$
+Allow: /privacy
+Allow: /refunds
+Allow: /terms
+Disallow: /upcoming
+Disallow: /trials
+Disallow: /accounts
+Disallow: /alerts
+Disallow: /payments
+Disallow: /plans
+Disallow: /savings
+Disallow: /settings
+Disallow: /subscriptions
+Disallow: /reset-password
+Disallow: /gmail-connected
+Disallow: /overview
+
+Sitemap: https://tracemoney.app/sitemap.xml
