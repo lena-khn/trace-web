@@ -10,12 +10,12 @@
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "get.tracemoney.app" }],
       "destination": "https://chromewebstore.google.com/detail/dafgildofhjpmkocmeoiofhdldnkdmpl",
-      "permanent": false
+      "statusCode": 302
     },
     {
       "source": "/:path(extension|chrome)",
       "destination": "https://chromewebstore.google.com/detail/dafgildofhjpmkocmeoiofhdldnkdmpl",
-      "permanent": false
+      "statusCode": 302
     }
   ],
   "rewrites": [{ "source": "/((?!assets/|icons/).*)", "destination": "/" }],

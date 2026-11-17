@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ADD_TO_CHROME_PATH } from '../src/AddToChrome';
 
-type Redirect = { source: string; destination: string; permanent?: boolean; has?: { type: string; value: string }[] };
+type Redirect = { source: string; destination: string; permanent?: boolean; statusCode?: number; has?: { type: string; value: string }[] };
 const config = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', 'vercel.json'), 'utf8')) as {
   redirects: Redirect[];
   rewrites: unknown[];
@@ -11,11 +11,14 @@ const config = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', 'verce
 const STORE = /^https:\/\/chromewebstore\.google\.com\/detail\/[a-p]{32}$/;
 
 describe('Chrome extension redirects', () => {
-  it('every redirect goes to the same store listing, temporarily (302)', () => {
+  it('every redirect goes to the same store listing, as a 302 (temporary)', () => {
     const destinations = new Set(config.redirects.map((r) => r.destination));
     expect(destinations.size).toBe(1);
     expect([...destinations][0]).toMatch(STORE);
-    for (const r of config.redirects) expect(r.permanent).toBe(false);
+    for (const r of config.redirects) {
+      expect(r.statusCode).toBe(302);
+      expect(r.permanent).toBeUndefined();
+    }
   });
 
   it('/extension and /chrome are redirected, nothing else on tracemoney.app', () => {
