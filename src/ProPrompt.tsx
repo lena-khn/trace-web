@@ -1,3 +1,4 @@
+import { useScrollLock } from './Dialog';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './shared/components/Icon';
 import { LogoMark } from './shared/components/ui';
@@ -157,6 +158,7 @@ function ProDialog({
   const card = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useScrollLock(true);
 
   useEffect(() => {
     if (catalogCache) return;

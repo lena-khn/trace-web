@@ -27,6 +27,8 @@ export type WebSubscription = Subscription & {
   lastFailedAt: Date | null;
   nextRetryAt: Date | null;
   failureReason: FailureReason | null;
+  /** The scan result behind it (review_subscription acts on it); null for one added by hand. */
+  detectedId: string | null;
 };
 
 /** A calendar date (YYYY-MM-DD…) as local midnight, as the app's toDay. */
@@ -83,6 +85,7 @@ export async function fetchAllSubscriptions(): Promise<WebSubscription[]> {
     lastFailedAt: toDay(row.last_failed_at),
     nextRetryAt: toDay(row.next_retry_at),
     failureReason: row.failure_reason ?? null,
+    detectedId: row.detected_subscription_id ?? null,
   }));
 }
 

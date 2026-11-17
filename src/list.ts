@@ -3,23 +3,27 @@ import { convert, monthlyAmount, type Rates } from './shared/lib/money';
 import type { WebSubscription } from './data';
 
 /**
- * Which part of the list a row belongs to.
+ * Which part of the list a row belongs to. The Overview and the Subscriptions page both count with
+ * this one rule, so their numbers always agree.
  * active: verified and still running (the only rows the totals count).
- * unconfirmed: needs review or status unknown: shown, labelled, never in a total.
- * ended: verified but cancelled, paused or finished.
+ * unconfirmed: still running (or its status is unknown) but not verified: shown, labelled, never in
+ *   a total, and the user can review it.
+ * ended: cancelled, paused or finished, verified or not (nothing left to review).
  */
 export type Group = 'active' | 'unconfirmed' | 'ended';
 export type GroupFilter = Group | 'all';
 export type SortKey = 'next' | 'amount' | 'name';
 
-export function groupOf(sub: WebSubscription): Group {
-  if (sub.verification.state !== 'verified') return 'unconfirmed';
-  return sub.ended ? 'ended' : 'active';
+export function groupOf(sub: Pick<WebSubscription, 'verification' | 'ended' | 'status'>): Group {
+  // An unknown status is not an ending: the emails don't say either way.
+  if (sub.ended && sub.status !== 'unknown') return 'ended';
+  return sub.verification.state === 'verified' ? 'active' : 'unconfirmed';
 }
+
 
 export const GROUP_LABELS: Record<GroupFilter, string> = {
   active: 'Active',
-  unconfirmed: 'Unconfirmed',
+  unconfirmed: 'To review',
   ended: 'Ended',
   all: 'All',
 };
@@ -101,4 +105,9 @@ export function countByGroup(subs: WebSubscription[], inbox: string | null): Rec
     counts.all += 1;
   }
   return counts;
+}
+
+/** The rows of one group in the selected inbox: the Overview's lists, counted like countByGroup. */
+export function subsIn(subs: WebSubscription[], group: Group, inbox: string | null): WebSubscription[] {
+  return subs.filter((s) => inInbox(s, inbox) && groupOf(s) === group);
 }

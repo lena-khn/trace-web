@@ -187,16 +187,22 @@ html {
 
 .legal-text a,
 .legal-foot a {
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: var(--glass-border-strong);
-  text-underline-offset: 3px;
+  color: var(--red);
+  font-weight: 600;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
 
 .legal-text a:hover,
 .legal-foot a:hover {
-  text-decoration-color: var(--text);
+  color: var(--text);
+}
+
+.legal-text a:focus-visible,
+.legal-foot a:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .legal-callout {

@@ -12,6 +12,7 @@ import { groupOf } from '../list';
 import { routeHref } from '../route';
 import type { DashActions, DashState } from '../useDashboard';
 import { Button } from '../shared/components/ui';
+import { ReviewButton } from '../review-context';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -185,6 +186,12 @@ export function Detail({
             </div>
           ))}
         </dl>
+        {sub.verification.state !== 'verified' && sub.detectedId && !sub.ended && (
+          <div className="web-detail__review">
+            <p className="note">Not counted in your totals until you confirm it.</p>
+            <ReviewButton sub={sub} />
+          </div>
+        )}
       </section>
 
       <CancelPanel

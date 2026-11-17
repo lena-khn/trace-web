@@ -12,10 +12,12 @@ import { formatShortDate, localToday } from '../shared/lib/date';
 import { convert, formatMoney } from '../shared/lib/money';
 import { RatesNote, SavingsPanel } from '../shared/components/Savings';
 import type { ReactNode } from 'react';
-import { PageHead, ProviderLogo, RailBox, SubscriptionTable, Tile } from '../components';
+import { PageHead, ProviderLogo, RailBox, SubscriptionTable, Tile, WebInboxFilter } from '../components';
 import { openSubscription, planLine } from '../format';
 import { daysText, daysUntil } from '../data';
-import { groupOf, monthlyIn, sortSubs } from '../list';
+import { monthlyIn, sortSubs, subsIn } from '../list';
+import { reasonText } from '../shared/components/ui';
+import { ReviewButton } from '../review-context';
 import { routeHref } from '../route';
 import { showMoney } from '../currency';
 import type { DashActions, DashState } from '../useDashboard';
@@ -26,6 +28,7 @@ type Ready = Extract<DashState, { kind: 'ready' }>;
 const TABLE_ROWS = 8;
 const LARGEST = 5;
 const TRIALS_IN_PANEL = 3;
+const REVIEW_ROWS = 4;
 
 /** The Overview: the main column and its right panel. Everything comes from the server's data. */
 export function Overview({
@@ -75,13 +78,21 @@ export function Overview({
   // detections never count. The total itself is the server's (get_totals_for, same inbox filter).
   const mine = data.subscriptions.filter((s) => inInbox(s, inbox));
   const active = sortSubs(
-    mine.filter((s) => groupOf(s) === 'active'),
+    subsIn(data.subscriptions, 'active', inbox),
     'next',
     today,
     display,
     data.rates,
   );
-  const unconfirmed = mine.filter((s) => groupOf(s) === 'unconfirmed' && !s.ended).length;
+  // Same rule as the Subscriptions page's "To review" (list.ts groupOf): the two always agree.
+  const toReview = sortSubs(
+    subsIn(data.subscriptions, 'unconfirmed', inbox),
+    'next',
+    today,
+    display,
+    data.rates,
+  );
+  const unconfirmed = toReview.length;
   const trials = data.trials.filter((t) => inbox == null || t.accountIds.includes(inbox));
   const week = upcomingRenewals(active, today, 7);
   const scanning = data.accounts.filter((a) => a.scanning).length;
@@ -107,7 +118,7 @@ export function Overview({
   const main = (
     <>
       <PageHead title="Overview">
-        <InboxFilter accounts={data.accounts} selected={inbox} onSelect={actions.selectInbox} />
+        <WebInboxFilter accounts={data.accounts} selected={inbox} onSelect={actions.selectInbox} />
       </PageHead>
 
       <div className="web-summary">
@@ -115,8 +126,15 @@ export function Overview({
           <span className="label label--icon">
             <Icon name="wallet" size={14} /> Monthly spending
           </span>
-          {spending ? <SpendingAmount monthly={spending.monthly} /> : <p className="display">Total not available</p>}
-          {!spending && data.subscriptions.length > 0 && (
+          {/* No verified subscription yet: nothing is counted, so the total is zero, not missing. */}
+          {spending ? (
+            <SpendingAmount monthly={spending.monthly} />
+          ) : active.length === 0 ? (
+            <SpendingAmount monthly={{ amount: 0, currency: display }} />
+          ) : (
+            <p className="display">Total not available</p>
+          )}
+          {!spending && active.length > 0 && (
             <p className="note">
               <Icon name="alert" size={14} />
               No {display} total right now: an exchange rate is missing.
@@ -129,10 +147,7 @@ export function Overview({
             {unconfirmed > 0 && (
               <p className="note">
                 <Icon name="alert" size={14} />
-                <a className="link" href={routeHref({ page: 'subscriptions', show: 'unconfirmed' })}>
-                  {unconfirmed} unconfirmed
-                </a>{' '}
-                not counted
+                {unconfirmed} to review, not counted
               </p>
             )}
             {scanning > 0 && (
@@ -197,15 +212,49 @@ export function Overview({
             <Icon name="check" size={18} /> Your subscriptions
           </h2>
           <a className="link" href={routeHref({ page: 'subscriptions' })}>
-            See all {data.subscriptions.length}
+            See all {active.length}
           </a>
         </div>
         {active.length === 0 ? (
-          <p className="body">{inbox ? 'None in this inbox.' : 'No verified subscriptions yet.'}</p>
+          <p className="body">
+            {inbox ? 'None verified in this inbox.' : 'None verified yet.'}
+            {unconfirmed > 0 && ' Review the ones below to count them.'}
+          </p>
         ) : (
           <SubscriptionTable subs={active.slice(0, TABLE_ROWS)} data={data} />
         )}
       </section>
+
+      {unconfirmed > 0 && (
+        <section className="section" id="to-review">
+          <div className="web-section-head">
+            <h2 className="section__title">
+              <Icon name="alert" size={18} /> To review
+            </h2>
+            <a className="link" href={routeHref({ page: 'subscriptions', show: 'unconfirmed' })}>
+              See all {unconfirmed}
+            </a>
+          </div>
+          <p className="note">Found in your emails but not counted until confirmed.</p>
+          <ul className="web-review-list glass rise">
+            {toReview.slice(0, REVIEW_ROWS).map((s) => (
+              <li key={s.id} className="web-review-item">
+                <button type="button" className="web-review-item__main" onClick={() => openSubscription(s.id)}>
+                  <ProviderLogo sub={s} />
+                  <span className="card__text">
+                    <span className="card__title">{s.provider}</span>
+                    <span className="card__per">
+                      {s.amountText ?? (s.price ? amountLines(s, display, data.rates).main : 'No amount')}
+                    </span>
+                    <span className="card__per">{reasonText(s.verification.reasons) || 'Details missing'}</span>
+                  </span>
+                </button>
+                <ReviewButton sub={s} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {data.savings && inbox == null && (
         <section className="section">
@@ -260,9 +309,9 @@ export function Overview({
             {unconfirmed > 0 && (
               <li>
                 <a className="link" href={routeHref({ page: 'subscriptions', show: 'unconfirmed' })}>
-                  {unconfirmed} unconfirmed {unconfirmed === 1 ? 'subscription' : 'subscriptions'}
+                  {unconfirmed} to review
                 </a>
-                <span className="card__per">Not counted until the emails confirm them</span>
+                <span className="card__per">Not counted until confirmed</span>
               </li>
             )}
             {attention.map((a) => (

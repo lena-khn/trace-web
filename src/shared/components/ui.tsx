@@ -178,6 +178,7 @@ export function Button({
   small,
   block,
   busy,
+  disabled,
   onClick,
 }: {
   children: ReactNode;
@@ -185,6 +186,7 @@ export function Button({
   small?: boolean;
   block?: boolean;
   busy?: boolean;
+  disabled?: boolean;
   onClick?: () => void;
 }) {
   return (
@@ -197,7 +199,7 @@ export function Button({
         block && 'button--block',
       )}
       onClick={onClick}
-      disabled={busy}
+      disabled={busy || disabled}
       aria-busy={busy}
     >
       {busy && <span className="spinner" aria-hidden="true" />}

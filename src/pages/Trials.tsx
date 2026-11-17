@@ -1,6 +1,6 @@
 import { TrialRow } from '../shared/components/TrialRow';
-import { InboxFilter } from '../shared/components/ui';
-import { PageHead } from '../components';
+
+import { PageHead, WebInboxFilter } from '../components';
 import type { DashActions, DashState } from '../useDashboard';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
@@ -15,7 +15,7 @@ export function Trials({ state, actions }: { state: Ready; actions: DashActions 
   return (
     <>
       <PageHead title="Free trials" subtitle="Active trials whose end date an email states.">
-        <InboxFilter accounts={data.accounts} selected={inbox} onSelect={actions.selectInbox} />
+        <WebInboxFilter accounts={data.accounts} selected={inbox} onSelect={actions.selectInbox} />
       </PageHead>
       {trials.length === 0 ? (
         <p className="body">No active free trials.</p>

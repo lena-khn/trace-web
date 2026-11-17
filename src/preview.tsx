@@ -50,6 +50,7 @@ const state: Extract<DashState, { kind: 'ready' }> = {
       lastFailedAt: i === 2 ? daysAgo(2) : null,
       nextRetryAt: i === 2 ? daysAgo(-3) : null,
       failureReason: i === 2 ? ('insufficient_funds' as const) : null,
+      detectedId: s.manual ? null : `sample-${s.id}`,
     })),
     rates: base.rates ?? null,
     trials: readies.flatMap((r) => r.trials ?? []).filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i),
@@ -190,6 +191,7 @@ function Preview() {
           setCurrency,
           retry: noop,
           dismissNotice: noop,
+          notify: noop,
         }}
         // ?ext=other previews the banner for an extension signed in to a different account.
         extension={new URLSearchParams(window.location.search).get('ext') === 'other' ? { email: 'other.account@gmail.com' } : null}

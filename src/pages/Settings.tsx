@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../shared/components/Icon';
 import { PageHead } from '../components';
+import { Dialog } from '../Dialog';
+import { Button } from '../shared/components/ui';
+import type { Rates } from '../shared/lib/money';
 import { SUPPORT_EMAIL } from '../legal';
 import { LegalLinks } from '../LegalLinks';
 import {
@@ -27,9 +30,7 @@ export function Settings({
   busy: string | null;
 }) {
   const { data } = state;
-  const [query, setQuery] = useState('');
-  const options = useMemo(() => currencyOptions(data.rates), [data.rates]);
-  const shown = searchCurrencies(options, query);
+  const [picking, setPicking] = useState(false);
   const current = data.currency;
   const saving = busy === 'currency';
 
@@ -41,82 +42,128 @@ export function Settings({
         <h2 className="section__title" id="currency-title">
           <Icon name="wallet" size={18} /> Currency
         </h2>
-        <p className="body">
-          Every amount in Trace is shown in this currency. Your subscriptions keep the currency they’re billed in;
-          only what you see is converted.
-        </p>
-
         <div className="web-currency-now glass rise">
           <span className="icon-circle" aria-hidden="true">
             {currencySymbol(current)}
           </span>
           <span className="card__text">
-            <span className="label">Display currency</span>
             <span className="card__title">
               {currencyName(current) ?? current} · {current}
             </span>
+            <span className="card__per">Every amount is shown in it. Billed amounts never change.</span>
           </span>
-          {saving && <Icon name="sync" size={16} className="spin" />}
+          {saving ? (
+            <Icon name="sync" size={16} className="spin" />
+          ) : (
+            <button type="button" className="button button--small button--ghost" onClick={() => setPicking(true)}>
+              Change
+            </button>
+          )}
         </div>
-
-        <div className="web-toolbar rise" role="search">
-          <input
-            className="field__input web-search"
-            type="search"
-            placeholder="Search currency, code or symbol"
-            aria-label="Search currencies"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <span className="card__per">{options.length} currencies</span>
-        </div>
-
-        {shown.length === 0 ? (
-          <p className="body">No currency matches “{query.trim()}”.</p>
-        ) : (
-          <ul className="web-currency-list glass" role="listbox" aria-label="Currencies">
-            {shown.map((o) => {
-              const on = o.code === current;
-              return (
-                <li key={o.code} role="option" aria-selected={on}>
-                  <button
-                    type="button"
-                    className={`web-currency ${on ? 'web-currency--on' : ''}`}
-                    disabled={saving}
-                    onClick={() => actions.setCurrency(o.code)}
-                  >
-                    <span className="web-currency__symbol" aria-hidden="true">
-                      {o.symbol}
-                    </span>
-                    <span className="card__text">
-                      <span className="card__title">{o.name}</span>
-                      <span className="card__per">
-                        {o.code}
-                        {!o.hasRate && ' · No exchange rate right now: amounts stay as billed'}
-                      </span>
-                    </span>
-                    {on && <Icon name="check" size={16} />}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
       </section>
 
       <section className="section" aria-labelledby="legal-title">
         <h2 className="section__title" id="legal-title">
           <Icon name="check" size={18} /> Legal and support
         </h2>
-        <p className="body">
-          How Trace handles your data, how billing and refunds work, and the terms for using Trace. Questions:{' '}
+        <LegalLinks className="web-settings__legal" />
+        <p className="note">
+          Questions:{' '}
           <a className="link" href={`mailto:${SUPPORT_EMAIL}`}>
             {SUPPORT_EMAIL}
           </a>
-          .
         </p>
-        <LegalLinks className="web-settings__legal" />
       </section>
+
+      {picking && (
+        <CurrencyDialog
+          current={current}
+          rates={data.rates}
+          onClose={() => setPicking(false)}
+          onSave={(code) => {
+            setPicking(false);
+            actions.setCurrency(code);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * The display currency, chosen in a centred dialog: search, one list (the only thing that scrolls,
+ * and only when it must), the choice marked, and Save / Cancel always visible. Saving converts at
+ * once; nothing reads Gmail again.
+ */
+export function CurrencyDialog({
+  current,
+  rates,
+  onClose,
+  onSave,
+}: {
+  current: string;
+  rates: Rates | null;
+  onClose: () => void;
+  onSave: (code: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState(current);
+  const options = useMemo(() => currencyOptions(rates), [rates]);
+  const shown = searchCurrencies(options, query);
+  // The current choice in view when the dialog opens.
+  useEffect(() => {
+    document.querySelector('.web-dialog .web-currency--on')?.scrollIntoView({ block: 'center' });
+  }, []);
+  return (
+    <Dialog
+      title="Display currency"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="light" block onClick={() => (chosen === current ? onClose() : onSave(chosen))}>
+            Save
+          </Button>
+          <Button variant="ghost" block onClick={onClose}>
+            Cancel
+          </Button>
+        </>
+      }
+    >
+      <input
+        className="field__input web-dialog__search"
+        type="search"
+        placeholder={`Search ${options.length} currencies`}
+        aria-label="Search currencies"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        data-autofocus=""
+      />
+      {shown.length === 0 ? (
+        <p className="body">No currency matches “{query.trim()}”.</p>
+      ) : (
+        <ul className="web-currency-list" role="listbox" aria-label="Currencies">
+          {shown.map((o) => {
+            const on = o.code === chosen;
+            return (
+              <li key={o.code} role="option" aria-selected={on}>
+                <button type="button" className={`web-currency ${on ? 'web-currency--on' : ''}`} onClick={() => setChosen(o.code)}>
+                  <span className="web-currency__symbol" aria-hidden="true">
+                    {o.symbol}
+                  </span>
+                  <span className="card__text">
+                    <span className="card__title">{o.name}</span>
+                    <span className="card__per">
+                      {o.code}
+                      {!o.hasRate && ' · no rate yet, shown as billed'}
+                    </span>
+                  </span>
+                  {on && <Icon name="check" size={16} />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Dialog>
   );
 }

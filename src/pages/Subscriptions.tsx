@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../shared/components/Icon';
-import { InboxFilter } from '../shared/components/ui';
+
 import { localToday } from '../shared/lib/date';
-import { PageHead, SubscriptionTable } from '../components';
+import { PageHead, SubscriptionTable, WebInboxFilter } from '../components';
 import {
   GROUP_LABELS,
   SORT_LABELS,
@@ -17,12 +17,6 @@ type Ready = Extract<DashState, { kind: 'ready' }>;
 
 const GROUP_ORDER: GroupFilter[] = ['active', 'unconfirmed', 'ended', 'all'];
 
-const GROUP_NOTES: Record<GroupFilter, string> = {
-  active: 'Verified and still running. These make up your total.',
-  unconfirmed: 'Something is missing or unclear in the emails. Never counted in your total.',
-  ended: 'Cancelled, paused or finished.',
-  all: 'Everything Trace has, active or not.',
-};
 
 export function Subscriptions({
   state,
@@ -51,8 +45,8 @@ export function Subscriptions({
 
   return (
     <>
-      <PageHead title="Subscriptions" subtitle={GROUP_NOTES[group]}>
-        <InboxFilter accounts={data.accounts} selected={inbox} onSelect={actions.selectInbox} />
+      <PageHead title="Subscriptions">
+        <WebInboxFilter accounts={data.accounts} selected={inbox} onSelect={actions.selectInbox} />
       </PageHead>
 
       <div className="web-toolbar rise">
@@ -73,7 +67,7 @@ export function Subscriptions({
           <input
             className="field__input web-search"
             type="search"
-            placeholder="Search name, plan or inbox"
+            placeholder="Search"
             aria-label="Search subscriptions"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -96,12 +90,12 @@ export function Subscriptions({
       {shown.length === 0 ? (
         <p className="body">{query.trim() ? 'No subscriptions match your search.' : 'Nothing here.'}</p>
       ) : (
-        <SubscriptionTable subs={shown} data={data} showStatus selectedId={selectedId} />
+        <SubscriptionTable subs={shown} data={data} showStatus={group !== 'active'} selectedId={selectedId} />
       )}
-      {shown.length > 0 && group !== 'active' && (
+      {shown.length > 0 && group !== 'active' && group !== 'ended' && (
         <p className="note">
           <Icon name="alert" size={14} />
-          Only active, verified subscriptions count toward your totals.
+          Only Active ones count in your totals. Review the others to count them.
         </p>
       )}
     </>

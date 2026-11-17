@@ -23,21 +23,23 @@ import { recordAcceptance, resolveLegalStatus, type LegalStatus } from './legal'
 import { CONSENT_NEEDED, ConsentBox, LegalLinks } from './LegalLinks';
 import { useDashboard, type DashActions, type DashState } from './useDashboard';
 import { ProPrompts } from './ProPrompt';
+import { ReviewProvider } from './review-context';
+import { Dialog } from './Dialog';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
 /** The pages in the menu: only ones that work with real data today. */
-/** `tab`: also in the phone's bottom bar (five fit); the others are reached from the Overview. */
+/** `tab`: also in the phone's bottom bar (four, then More, which lists the rest). */
 const PAGES: { route: Route; label: string; short: string; icon: IconName; tab: boolean }[] = [
   { route: { page: 'overview' }, label: 'Overview', short: 'Overview', icon: 'wallet', tab: true },
   { route: { page: 'subscriptions' }, label: 'Subscriptions', short: 'Subscriptions', icon: 'check', tab: true },
-  { route: { page: 'payments' }, label: 'Payments', short: 'Payments', icon: 'tag', tab: true },
+  { route: { page: 'payments' }, label: 'Payments', short: 'Payments', icon: 'tag', tab: false },
   { route: { page: 'upcoming' }, label: 'Upcoming charges', short: 'Upcoming', icon: 'calendar', tab: false },
   { route: { page: 'trials' }, label: 'Free trials', short: 'Trials', icon: 'sparkle', tab: false },
   { route: { page: 'alerts' }, label: 'Alerts', short: 'Alerts', icon: 'bell', tab: true },
-  { route: { page: 'accounts' }, label: 'Gmail accounts', short: 'Inboxes', icon: 'mail', tab: true },
+  { route: { page: 'accounts' }, label: 'Gmail accounts', short: 'Inboxes', icon: 'mail', tab: false },
   { route: { page: 'savings' }, label: 'Savings', short: 'Savings', icon: 'piggy', tab: false },
-  { route: { page: 'plans' }, label: 'Plans', short: 'Plans', icon: 'piggy', tab: false },
+  { route: { page: 'plans' }, label: 'Plans', short: 'Plans', icon: 'plan', tab: true },
   { route: { page: 'settings' }, label: 'Settings', short: 'Settings', icon: 'settings', tab: false },
 ];
 
@@ -215,8 +217,20 @@ export function Shell({
     payments: data.subscriptions.filter((s) => s.status === 'past_due' || s.status === 'pending').length,
   };
   const page = pageFor(state, route, actions, busy);
+  const [more, setMore] = useState(false);
+  // A page chosen in More closes it.
+  const where = routeHref(route);
+  useEffect(() => setMore(false), [where]);
+  const inMore = !PAGES.some((p) => p.tab && isOn(p.route, route));
   return (
     <ProPrompts state={state} route={route} busy={busy} onRefresh={actions.retry}>
+    <ReviewProvider
+      rates={data.rates}
+      onSaved={(text) => {
+        actions.retry();
+        actions.notify(text);
+      }}
+    >
     <div className="surface web">
       <Glow />
       <aside className="web-side" aria-label="Trace">
@@ -273,8 +287,34 @@ export function Shell({
             {p.short}
           </a>
         ))}
+        <button
+          type="button"
+          className={`web-tabs__item ${inMore ? 'web-tabs__item--on' : ''}`}
+          aria-haspopup="dialog"
+          aria-expanded={more}
+          onClick={() => setMore(true)}
+        >
+          <Icon name="more" size={20} />
+          More
+        </button>
       </nav>
+      {more && (
+        <Dialog title="More" onClose={() => setMore(false)}>
+          <nav className="web-more" aria-label="More pages">
+            {PAGES.filter((p) => !p.tab).map((p) => (
+              <NavItem key={p.route.page} item={p} current={route} count={counts[p.route.page]} />
+            ))}
+          </nav>
+          <div className="web-more__foot">
+            <LegalLinks />
+            <button type="button" className="web-more__signout" onClick={actions.signOut}>
+              <Icon name="signOut" size={16} /> Sign out
+            </button>
+          </div>
+        </Dialog>
+      )}
     </div>
+    </ReviewProvider>
     </ProPrompts>
   );
 }
@@ -414,9 +454,11 @@ function Account({
           {currency}
         </a>
       )}
-      <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={onSignOut}>
-        <Icon name="signOut" size={18} />
-      </button>
+      {!compact && (
+        <button type="button" className="icon-button" aria-label="Sign out" title="Sign out" onClick={onSignOut}>
+          <Icon name="signOut" size={18} />
+        </button>
+      )}
     </div>
   );
 }

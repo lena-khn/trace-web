@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanAddress, signInError, signInReturnUrl } from '../src/auth';
 import { daysText, daysUntil, planLabel, toPlan, type WebSubscription } from '../src/data';
-import { countByGroup, groupOf, matchesQuery, monthlyIn, visibleSubs } from '../src/list';
+import { countByGroup, groupOf, matchesQuery, monthlyIn, subsIn, visibleSubs } from '../src/list';
 import { legacyAddress, parseRoute, routeHref } from '../src/route';
 
 const sub = (over: Partial<WebSubscription> = {}): WebSubscription => ({
@@ -23,6 +23,7 @@ const sub = (over: Partial<WebSubscription> = {}): WebSubscription => ({
   lastFailedAt: null,
   nextRetryAt: null,
   failureReason: null,
+  detectedId: null,
   ...over,
 });
 
@@ -34,9 +35,13 @@ describe('list groups', () => {
     expect(groupOf(sub())).toBe('active');
     expect(groupOf(sub({ ended: true }))).toBe('ended');
     expect(groupOf(sub({ verification: { state: 'needs_review', reasons: [], byUser: false } }))).toBe('unconfirmed');
-    // An unconfirmed row stays unconfirmed even after it ends: it was never counted.
+    // 2026-11-17: an ended row is Ended whether or not it was verified (nothing left to review);
+    // only a row whose status is unknown stays To review. (Before, Overview said "7 unconfirmed" while
+    // the list said "Unconfirmed · 29": the list also counted cancelled, unverified rows.)
+    const review = { state: 'needs_review' as const, reasons: [], byUser: false };
+    expect(groupOf(sub({ ended: true, status: 'cancelled', verification: review }))).toBe('ended');
     expect(
-      groupOf(sub({ ended: true, verification: { state: 'status_unknown', reasons: [], byUser: false } })),
+      groupOf(sub({ ended: true, status: 'unknown', verification: { state: 'status_unknown', reasons: [], byUser: false } })),
     ).toBe('unconfirmed');
   });
 
@@ -49,6 +54,28 @@ describe('list groups', () => {
     ];
     expect(countByGroup(subs, null)).toEqual({ active: 2, unconfirmed: 1, ended: 1, all: 4 });
     expect(countByGroup(subs, 'inbox-b')).toEqual({ active: 1, unconfirmed: 0, ended: 0, all: 1 });
+  });
+
+  it('the Overview and the Subscriptions page count the same rows (regression, 2026-11-17)', () => {
+    const review = { state: 'needs_review' as const, reasons: ['currency_unconfirmed'], byUser: false };
+    const subs = [
+      sub({ id: 'verified' }),
+      sub({ id: 'verified-b', accountIds: ['inbox-b'] }),
+      sub({ id: 'failing', status: 'past_due' }),
+      sub({ id: 'grok', verification: review }),
+      sub({ id: 'openai', status: 'past_due', verification: review }),
+      sub({ id: 'old', ended: true, status: 'cancelled', verification: review }),
+      sub({ id: 'unknown', ended: true, status: 'unknown', verification: { state: 'status_unknown', reasons: ['status_unknown'], byUser: false } }),
+      sub({ id: 'gone', ended: true, status: 'cancelled' }),
+    ];
+    for (const inbox of [null, 'inbox-a', 'inbox-b']) {
+      const counts = countByGroup(subs, inbox);
+      expect(subsIn(subs, 'active', inbox).length).toBe(counts.active);
+      expect(subsIn(subs, 'unconfirmed', inbox).length).toBe(counts.unconfirmed);
+      expect(counts.active + counts.unconfirmed + counts.ended).toBe(counts.all);
+    }
+    expect(subsIn(subs, 'active', null).map((s) => s.id)).toEqual(['verified', 'verified-b', 'failing']);
+    expect(subsIn(subs, 'unconfirmed', null).map((s) => s.id)).toEqual(['grok', 'openai', 'unknown']);
   });
 });
 

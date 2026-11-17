@@ -1,13 +1,15 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { cardButton } from './shared/api/cancellation';
 import { Icon, type IconName } from './shared/components/Icon';
-import { amountLines } from './shared/components/ui';
+import { InboxFilter, amountLines } from './shared/components/ui';
+import type { GmailAccount } from './shared/types';
 import { localToday } from './shared/lib/date';
 import type { Rates } from './shared/lib/money';
 import { daysText, daysUntil, type WebSubscription } from './data';
 import { longDate, openSubscription, planLine } from './format';
 import { groupOf } from './list';
 import { routeHref } from './route';
+import { ReviewButton } from './review-context';
 import type { Dashboard } from './useDashboard';
 
 /** The provider's logo where Trace has one, else its first letter (the extension's mark). */
@@ -49,6 +51,8 @@ export function CancelAction({ sub, data }: { sub: WebSubscription; data: Dashbo
     sub.autoRenewal.status === 'cancellation_pending'
   )
     return null;
+  // Not verified: confirm it first (the Review dialog); cancelling comes after.
+  if (sub.verification.state !== 'verified' && sub.detectedId) return <ReviewButton sub={sub} />;
   const button = cardButton(data.cardRoutes[sub.id]);
   if (button.kind === 'cancel')
     return (
@@ -276,5 +280,41 @@ export function PageHead({
       </div>
       {children && <div className="web-head__side">{children}</div>}
     </div>
+  );
+}
+
+/**
+ * The inbox switcher: chips on wide screens; on a phone one compact menu, so a row of addresses
+ * never runs off the screen.
+ */
+export function WebInboxFilter({
+  accounts,
+  selected,
+  onSelect,
+}: {
+  accounts: GmailAccount[];
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+}) {
+  if (accounts.length < 2) return null;
+  return (
+    <>
+      <div className="web-wide-only">
+        <InboxFilter accounts={accounts} selected={selected} onSelect={onSelect} />
+      </div>
+      <select
+        className="field__input web-select web-phone-only"
+        aria-label="Show subscriptions from"
+        value={selected ?? ''}
+        onChange={(e) => onSelect(e.target.value || null)}
+      >
+        <option value="">All inboxes</option>
+        {accounts.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.email}
+          </option>
+        ))}
+      </select>
+    </>
   );
 }

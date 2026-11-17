@@ -17,7 +17,11 @@
   --web-inbox-min: 420px;
   --web-charge-min: 240px;
   --web-search-min: 200px;
-  --web-currency-list-max: 420px;
+  --web-dialog-width: 440px;
+  --web-tile-min: 140px;
+  --web-dialog-max: 640px;
+  /* The dialog's own colour (--menu-bg without transparency), behind its pinned search field. */
+  --web-dialog-solid: #141416;
   --web-facts-key: 150px;
   --web-col-amount: 150px;
   --web-col-date: 160px;
@@ -66,7 +70,7 @@
 
 .web__notice {
   position: fixed;
-  z-index: 5;
+  z-index: 11;
   left: 50%;
   bottom: var(--gutter);
   transform: translateX(-50%);
@@ -349,7 +353,7 @@
 }
 
 .web-plain-link:hover {
-  text-decoration: underline;
+  color: var(--red);
 }
 
 a.button {
@@ -363,7 +367,7 @@ a.button--ghost {
 /* Overview: the total beside four figures. */
 .web-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--gap-m);
 }
 
@@ -384,13 +388,14 @@ a.button--ghost {
 
 .web-tiles {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--web-tile-min), 1fr));
   gap: var(--gap-m);
 }
 
 .web-tile {
+  container-type: inline-size;
   border-radius: var(--radius-bar);
-  padding: var(--gap-l);
+  padding: var(--gap-m) var(--gap-l);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -399,10 +404,11 @@ a.button--ghost {
 }
 
 .web-tile__value {
-  font-size: var(--fs-stat);
+  /* An amount never splits across lines: it shrinks a little in a narrow tile instead. */
+  font-size: clamp(var(--fs-title), 16cqi, var(--fs-stat));
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 /* The next 7 days as a row of cards. */
@@ -1014,9 +1020,6 @@ a.web-account__plan:hover {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-radius: var(--radius-bar);
-  max-height: var(--web-currency-list-max);
-  overflow-y: auto;
 }
 
 .web-currency {
@@ -1137,17 +1140,16 @@ a.web-account__plan:hover {
   .web-topbar {
     position: sticky;
     top: 0;
-    z-index: 4;
+    z-index: 10;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--gap-m);
     height: var(--header-height);
     padding: 0 var(--gutter);
-    background: var(--scrim);
+    /* Solid: page text never shows through the bar. */
+    background: var(--bg);
     border-bottom: 1px solid var(--divider);
-    backdrop-filter: blur(var(--blur));
-    -webkit-backdrop-filter: blur(var(--blur));
   }
 
   .web-body {
@@ -1198,7 +1200,7 @@ a.web-account__plan:hover {
 
   .web-tabs {
     position: fixed;
-    z-index: 4;
+    z-index: 10;
     left: 0;
     right: 0;
     bottom: 0;
@@ -1206,13 +1208,16 @@ a.web-account__plan:hover {
     grid-template-columns: repeat(5, 1fr);
     height: calc(var(--web-tabs-height) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: var(--scrim);
+    background: var(--bg);
     border-top: 1px solid var(--divider);
-    backdrop-filter: blur(var(--blur));
-    -webkit-backdrop-filter: blur(var(--blur));
   }
 
   .web-tabs__item {
+    min-width: 0;
+    border: 0;
+    background: none;
+    font-family: var(--font);
+    cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1226,6 +1231,11 @@ a.web-account__plan:hover {
 
   .web-tabs__item--on {
     color: var(--red);
+  }
+
+  .web-tabs__item:focus-visible {
+    outline: 2px solid var(--red);
+    outline-offset: -4px;
   }
 
   .web__notice {
@@ -1763,14 +1773,11 @@ a.web-account__plan:hover {
 }
 
 @media (max-width: 599px) {
-  .pro-dialog {
-    place-items: end center;
-    padding-bottom: calc(var(--gutter) + env(safe-area-inset-bottom, 0px));
-  }
-
+  /* Centred on phones too (it used to sit at the bottom); a smaller picture so it fits without
+     scrolling on ordinary phone screens. */
   .pro-dialog__card {
-    --pro-hero-height: 170px;
-    --pro-orb: 80px;
+    --pro-hero-height: 128px;
+    --pro-orb: 68px;
     --pro-title: 20px;
     padding: var(--gap-m) var(--gap-l) var(--gap-l);
     gap: var(--gap-m);
@@ -1838,8 +1845,14 @@ a.web-account__plan:hover {
   border: 0;
   background: none;
   font-family: var(--font);
-  text-decoration: underline;
+  color: var(--text-2);
+  font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.web-cancel__more:hover {
+  color: var(--text);
 }
 
 .web-cancel__error {
@@ -1877,11 +1890,21 @@ a.web-account__plan:hover {
 }
 
 .consent__text a,
-.legal-links a,
 .web-pricecard__fine a {
+  color: var(--red);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.legal-links a {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.consent__text a:hover,
+.web-pricecard__fine a:hover,
+.legal-links a:hover {
   color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .legal-links {
@@ -1909,4 +1932,301 @@ a.web-account__plan:hover {
 
 .web-settings__legal {
   justify-content: flex-start;
+}
+
+/* ---------- 2026-11-17 cleanup: links, dialogs, review, phone layout ---------- */
+
+/* Links: no underlines. Recognised by colour and weight; hover and keyboard focus are visible. */
+a {
+  text-decoration: none;
+}
+
+a.link,
+button.link {
+  color: var(--text-2);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--duration-press) var(--ease-out);
+}
+
+a.link:hover,
+button.link:hover {
+  color: var(--text);
+}
+
+a:focus-visible,
+button.link:focus-visible,
+.web-cancel__more:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+a.tag {
+  text-decoration: none;
+}
+
+/* Dialogs: centred on every screen; only the body scrolls, and only on short screens. */
+.pro-dialog {
+  padding: max(var(--gutter), env(safe-area-inset-top, 0px)) var(--gutter)
+    max(var(--gutter), env(safe-area-inset-bottom, 0px));
+}
+
+.pro-dialog__card {
+  overscroll-behavior: contain;
+}
+
+.web-dialog {
+  width: min(var(--web-dialog-width), 100%);
+  max-height: min(var(--web-dialog-max), calc(100dvh - var(--gutter) * 2 - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-card);
+  background: var(--menu-bg);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow:
+    0 24px 60px var(--shadow),
+    inset 0 1px 0 var(--glass-highlight);
+  backdrop-filter: blur(var(--blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(140%);
+  animation: pro-pop var(--duration-in) var(--ease-out);
+  outline: none;
+  overflow: hidden;
+}
+
+.web-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-m);
+  padding: var(--gap-l) var(--gap-l) var(--gap-m);
+}
+
+.web-dialog__title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 700;
+}
+
+.web-dialog__close.pro-dialog__close {
+  position: static;
+  flex: none;
+}
+
+.web-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-m);
+  padding: var(--gap-xs) var(--gap-l) var(--gap-l);
+}
+
+.web-dialog__foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  padding: var(--gap-m) var(--gap-l) var(--gap-l);
+  border-top: 1px solid var(--divider);
+}
+
+.web-dialog__search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  height: var(--button-height);
+  background: var(--web-dialog-solid);
+  box-shadow: 0 0 0 var(--gap-xs) var(--web-dialog-solid);
+}
+
+.web-dialog .web-currency {
+  border-radius: var(--gap-m);
+}
+
+/* More (phones): the pages that aren't tabs, then legal links and sign out. */
+.web-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+}
+
+.web-more .web-nav__item {
+  width: auto;
+  justify-content: flex-start;
+  padding: 0 var(--gap-m);
+}
+
+.web-more .web-nav__label,
+.web-more .web-nav__count {
+  display: inline;
+}
+
+.web-more .web-nav__count {
+  margin-left: auto;
+}
+
+.web-more__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-m);
+  padding-top: var(--gap-m);
+  border-top: 1px solid var(--divider);
+}
+
+.web-more__signout {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-s);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.web-more__signout:hover {
+  color: var(--text);
+}
+
+/* To review (Overview) and the Review dialog. */
+.web-review-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--gap-xs) 0;
+  border-radius: var(--radius-card);
+}
+
+.web-review-item {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-s) var(--gap-l);
+}
+
+.web-review-item + .web-review-item {
+  border-top: 1px solid var(--divider);
+}
+
+.web-review-item__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-xs) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.web-review__sub {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+}
+
+.web-review__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap-m);
+}
+
+.web-detail__review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-m);
+  padding-top: var(--gap-m);
+  border-top: 1px solid var(--divider);
+}
+
+.web-phone-only {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .web-wide-only {
+    display: none;
+  }
+
+  .web-phone-only {
+    display: block;
+    width: 100%;
+  }
+
+  /* Filters wrap instead of running off the screen; search and sort go below them. */
+  .web-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .web-main .chips {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .web-main .chip {
+    max-width: none;
+  }
+
+  /* Right-panel boxes never wider than a small phone. */
+  .web-rail {
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--web-card-min), 100%), 1fr));
+  }
+
+  /* Names and plan lines wrap on phones instead of being cut off ("Period un…"). */
+  .web-body .card__sub--one-line,
+  .web-table .card__title,
+  .web-review-item .card__title,
+  .web-review-item .card__per,
+  .web-currency-now .card__title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .web-toolbar__right > * {
+    flex: 1 1 var(--web-search-min);
+  }
+
+  .web-section-head {
+    flex-wrap: nowrap;
+  }
+
+  .web-section-head .section__title {
+    min-width: 0;
+  }
+
+  .web-section-head > .link {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .web-table__value {
+    white-space: nowrap;
+  }
+}
+
+@media (max-height: 640px) {
+  .pro-dialog__card {
+    --pro-hero-height: 88px;
+    --pro-orb: 52px;
+    gap: var(--gap-s);
+    padding-top: var(--gap-m);
+    padding-bottom: var(--gap-m);
+  }
+
+  .pro-hero__chip {
+    display: none;
+  }
 }

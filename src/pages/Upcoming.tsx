@@ -1,7 +1,7 @@
 import { inInbox } from '../shared/api/data';
-import { InboxFilter } from '../shared/components/ui';
+
 import { localToday } from '../shared/lib/date';
-import { PageHead, SubscriptionTable } from '../components';
+import { PageHead, SubscriptionTable, WebInboxFilter } from '../components';
 import { monthTitle } from '../format';
 import { groupOf, sortSubs } from '../list';
 import type { DashActions, DashState } from '../useDashboard';
@@ -35,7 +35,7 @@ export function Upcoming({ state, actions }: { state: Ready; actions: DashAction
   return (
     <>
       <PageHead title="Upcoming charges" subtitle="Verified subscriptions with a known next charge.">
-        <InboxFilter accounts={data.accounts} selected={state.selectedInbox} onSelect={actions.selectInbox} />
+        <WebInboxFilter accounts={data.accounts} selected={state.selectedInbox} onSelect={actions.selectInbox} />
       </PageHead>
       {dated.length === 0 && <p className="body">No upcoming charges with a known date.</p>}
       {[...months.entries()].map(([key, subs]) => (

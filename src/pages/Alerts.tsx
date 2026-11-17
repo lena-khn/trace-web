@@ -57,7 +57,7 @@ export function Alerts({ state, actions }: { state: Ready; actions: DashActions 
 
   return (
     <>
-      <PageHead title="Alerts" subtitle="Renewals, trials, payment problems, price changes and cancellations Trace found in your email.">
+      <PageHead title="Alerts">
         {unread > 0 && (
           <Button variant="ghost" small onClick={() => actions.alerts.read('all')}>
             <Icon name="check" size={14} /> Mark all read
@@ -86,9 +86,9 @@ export function Alerts({ state, actions }: { state: Ready; actions: DashActions 
       {data.plan?.tier === 'free' && (
         <p className="note">
           <Icon name="alert" size={14} />
-          Renewal, trial-ending and price increase alerts are part of Pro.{' '}
+          Renewal, trial and price alerts are Pro.{' '}
           <button type="button" className="link" onClick={() => askPro('alerts')}>
-            See what Pro adds
+            See Pro
           </button>
         </p>
       )}

@@ -73,7 +73,7 @@ export function Payments({ state }: { state: Ready }) {
 
   return (
     <>
-      <PageHead title="Payments" subtitle="Charges found in your billing emails, and payments that haven’t gone through." />
+      <PageHead title="Payments" />
 
       <div className="web-tiles web-tiles--row">
         <Tile

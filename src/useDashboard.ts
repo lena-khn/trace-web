@@ -122,6 +122,8 @@ export type DashActions = {
   /** "I've cancelled it": recorded as waiting for the provider's email, never as cancelled. */
   reportCancelled: (subscriptionId: string) => void;
   retry: () => void;
+  /** Shows a short message (after a review is saved, say). */
+  notify: (text: string) => void;
   dismissNotice: () => void;
 };
 
@@ -528,6 +530,7 @@ export function useDashboard(): {
         .finally(() => setBusy(null));
     },
     retry: () => void load(),
+    notify: (text) => setNotice({ tone: 'info', text }),
     dismissNotice: () => setNotice(null),
   };
 
