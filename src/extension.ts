@@ -19,7 +19,10 @@ export function parseExtensionIds(value: string | undefined): string[] {
   return [...new Set((value ?? '').split(/[\s,]+/).filter((id) => /^[a-p]{32}$/.test(id)))];
 }
 
-export const extensionIds = parseExtensionIds(import.meta.env.VITE_TRACE_EXTENSION_ID);
+// VITE_TRACE_EXTENSION_IDS (the store's ID) first, then VITE_TRACE_EXTENSION_ID (the development ID).
+export const extensionIds = parseExtensionIds(
+  `${import.meta.env.VITE_TRACE_EXTENSION_IDS ?? ''},${import.meta.env.VITE_TRACE_EXTENSION_ID ?? ''}`,
+);
 
 /** The first configured ID (kept for callers that need one). */
 export const extensionId = extensionIds[0] ?? null;
