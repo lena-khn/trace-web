@@ -21,6 +21,7 @@ import { differentAccounts, type ExtensionUser } from './extension';
 import { useEffect, useState } from 'react';
 import { recordAcceptance, resolveLegalStatus, type LegalStatus } from './legal';
 import { CONSENT_NEEDED, ConsentBox, LegalLinks } from './LegalLinks';
+import { AddToChrome } from './AddToChrome';
 import { PART_LABELS, useDashboard, type DashActions, type DashState } from './useDashboard';
 import { ProPrompts } from './ProPrompt';
 import { ReviewProvider } from './review-context';
@@ -341,6 +342,7 @@ export function Shell({
           ))}
         </nav>
         <div className="web-side__spacer" />
+        {!extension && <AddToChrome className="web-side__chrome" />}
         <div className="web-side__note">
           <Icon name="inbox" size={16} />
           <span>Read-only Gmail access. Trace can’t send, delete or change your email.</span>
@@ -407,6 +409,7 @@ export function Shell({
             ))}
           </nav>
           <div className="web-more__foot">
+            {!extension && <AddToChrome className="web-more__chrome" />}
             <LegalLinks />
             <button type="button" className="web-more__signout" onClick={actions.signOut}>
               <Icon name="signOut" size={16} /> Sign out

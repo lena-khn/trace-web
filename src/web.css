@@ -1123,6 +1123,7 @@ a.web-account__plan:hover {
   .web-nav__label,
   .web-nav__count,
   .web-side__note,
+  .web-side__chrome,
   .web-account__text {
     display: none;
   }
@@ -1410,6 +1411,15 @@ a.web-account__plan:hover {
 
 .auth__top {
   position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-m);
+}
+
+.web-side__chrome,
+.web-more__chrome {
+  align-self: flex-start;
 }
 
 .auth__columns {

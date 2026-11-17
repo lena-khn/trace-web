@@ -15,6 +15,7 @@ import type { ExtensionUser } from '../extension';
 import { routeHref } from '../route';
 import { rememberAcceptance } from '../legal';
 import { CONSENT_NEEDED, ConsentBox, LegalLinks } from '../LegalLinks';
+import { AddToChrome } from '../AddToChrome';
 
 type Step =
   | { kind: 'start' }
@@ -107,7 +108,7 @@ export function SignIn({
   };
 
   return (
-    <AuthFrame>
+    <AuthFrame addToChrome={!extension}>
       <div className="auth__intro rise">
         <h1 className="display auth__title">See what your subscriptions cost.</h1>
         <p className="body">Every subscription in your Gmail, what it costs and what renews next.</p>
@@ -286,7 +287,7 @@ export function ResetPassword({ email, onDone }: { email: string; onDone: () => 
 }
 
 /** The page around the card: brand top left; on wide screens the Trace panel on the right. */
-function AuthFrame({ children }: { children: ReactNode }) {
+function AuthFrame({ children, addToChrome = false }: { children: ReactNode; addToChrome?: boolean }) {
   return (
     <div className="surface auth">
       <Glow />
@@ -295,6 +296,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
           <LogoMark />
           <span className="header__logo">Trace</span>
         </a>
+        {addToChrome && <AddToChrome />}
       </header>
       <div className="auth__columns">
         <main className="auth__main">{children}</main>

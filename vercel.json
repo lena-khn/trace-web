@@ -5,6 +5,19 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "get.tracemoney.app" }],
+      "destination": "https://chromewebstore.google.com/detail/dafgildofhjpmkocmeoiofhdldnkdmpl",
+      "permanent": false
+    },
+    {
+      "source": "/:path(extension|chrome)",
+      "destination": "https://chromewebstore.google.com/detail/dafgildofhjpmkocmeoiofhdldnkdmpl",
+      "permanent": false
+    }
+  ],
   "rewrites": [{ "source": "/((?!assets/|icons/).*)", "destination": "/" }],
   "headers": [
     {
