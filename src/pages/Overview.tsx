@@ -21,6 +21,8 @@ import { ReviewButton } from '../review-context';
 import { routeHref } from '../route';
 import { showMoney } from '../currency';
 import type { DashActions, DashState } from '../useDashboard';
+import { FreeSummary, atRisk } from '../FreemiumGate';
+import { plansHref, trackFreemium } from '../freemium';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -110,10 +112,31 @@ export function Overview({
       if (s.price?.currency !== display) weekApprox = true;
     }
   }
-  const weekValue =
+  let weekValue =
     display && (week.length === 0 || weekLeft < week.length)
       ? `${weekApprox ? '≈ ' : ''}${formatMoney({ amount: weekAmount, currency: display })}`
       : '—';
+  let weekNote = `${week.length} ${week.length === 1 ? 'charge' : 'charges'}${weekLeft ? ` · ${weekLeft} not converted` : ''}`;
+
+  // Free (the server's plan): the page has only the one charge Free shows, so the week's count and
+  // total come from the server (every charge, no details). The same for the trials count.
+  const upcomingGate = data.upcomingGate;
+  const free = upcomingGate?.tier === 'free' && inbox == null;
+  const weekMore = free ? Math.max(upcomingGate.weekCount - week.length, 0) : 0;
+  if (free) {
+    const shown =
+      upcomingGate.weekAmount != null
+        ? showMoney({ amount: upcomingGate.weekAmount, currency: upcomingGate.currency }, display, data.rates)
+        : null;
+    weekValue =
+      upcomingGate.weekCount === 0
+        ? formatMoney({ amount: 0, currency: display })
+        : shown && shown.state !== 'unavailable'
+          ? shown.main
+          : '—';
+    weekNote = `${upcomingGate.weekCount} ${upcomingGate.weekCount === 1 ? 'charge' : 'charges'}`;
+  }
+  const trialCount = free && data.trialsGate ? data.trialsGate.activeCount : trials.length;
 
   const main = (
     <>
@@ -162,14 +185,24 @@ export function Overview({
           <Tile
             label="Next 7 days"
             value={weekValue}
-            note={`${week.length} ${week.length === 1 ? 'charge' : 'charges'}${weekLeft ? ` · ${weekLeft} not converted` : ''}`}
+            note={weekNote}
             href={routeHref({ page: 'upcoming' })}
           />
           <Tile label="Active" value={String(active.length)} note={active.length === 1 ? 'subscription' : 'subscriptions'} />
-          <Tile label="Free trials" value={String(trials.length)} note="active" href={routeHref({ page: 'trials' })} />
+          <Tile label="Free trials" value={String(trialCount)} note="active" href={routeHref({ page: 'trials' })} />
           <Tile label="Inboxes" value={String(data.accounts.length)} note="connected" href={routeHref({ page: 'accounts' })} />
         </div>
       </div>
+
+      {free && (
+        <FreeSummary
+          monthly={spending ? formatMoney(spending.monthly) : null}
+          yearly={spending?.yearly ? formatMoney(spending.yearly) : null}
+          count={active.length}
+          trialsThisWeek={data.trialsGate?.endingThisWeek ?? 0}
+          upcoming={atRisk(upcomingGate.totalAmount, upcomingGate.currency, display, data.rates)}
+        />
+      )}
 
       <section className="section">
         <div className="web-section-head">
@@ -180,9 +213,21 @@ export function Overview({
             All upcoming charges
           </a>
         </div>
-        {week.length === 0 ? (
+        {weekMore > 0 && (
+          <p className="note">
+            {weekMore} more {weekMore === 1 ? 'charge' : 'charges'} this week ·{' '}
+            <a
+              className="link"
+              href={plansHref('upcoming_charges')}
+              onClick={() => trackFreemium('pro_upgrade_clicked', 'upcoming_charges', weekMore)}
+            >
+              See all with Pro
+            </a>
+          </p>
+        )}
+        {week.length === 0 && weekMore === 0 ? (
           <p className="body">No verified charges in the next 7 days.</p>
-        ) : (
+        ) : week.length === 0 ? null : (
           <div className="web-strip">
             {week.map((s) => {
               const sub = active.find((a) => a.id === s.id)!;

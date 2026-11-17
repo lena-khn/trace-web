@@ -14,6 +14,8 @@ type SubscriptionRow = Parameters<typeof toSubscription>[0] & {
   last_failed_at?: string | null;
   next_retry_at?: string | null;
   failure_reason?: FailureReason | null;
+  /** Free plan: the server held back this row's upcoming date (get_my_subscriptions). */
+  date_hidden?: boolean | null;
 };
 
 /** A Home row, plus whether the user still has it (the app's hasAccess) and its logo. */
@@ -29,6 +31,8 @@ export type WebSubscription = Subscription & {
   failureReason: FailureReason | null;
   /** The scan result behind it (review_subscription acts on it); null for one added by hand. */
   detectedId: string | null;
+  /** Free plan: its next charge date is known but only Pro shows it (never "no date found"). */
+  dateHidden: boolean;
 };
 
 /** A calendar date (YYYY-MM-DD…) as local midnight, as the app's toDay. */
@@ -68,11 +72,8 @@ async function fetchMerchantLogos(): Promise<Record<string, string>> {
  */
 export async function fetchAllSubscriptions(): Promise<WebSubscription[]> {
   if (!supabase) throw new Error('not_configured');
-  const [{ data, error }, logos] = await Promise.all([
-    supabase.from('subscriptions').select('*').returns<SubscriptionRow[]>(),
-    fetchMerchantLogos(),
-  ]);
-  if (error) throw new Error(`subscriptions: ${error.code ?? ''} ${error.message}`);
+  const [rows, logos] = await Promise.all([fetchSubscriptionRows(), fetchMerchantLogos()]);
+  const data = rows;
   const today = localToday();
   return data.map((row) => ({
     ...toSubscription(row),
@@ -86,7 +87,22 @@ export async function fetchAllSubscriptions(): Promise<WebSubscription[]> {
     nextRetryAt: toDay(row.next_retry_at),
     failureReason: row.failure_reason ?? null,
     detectedId: row.detected_subscription_id ?? null,
+    dateHidden: row.date_hidden === true,
   }));
+}
+
+/**
+ * The Home rows through get_my_subscriptions (20261118090000: on Free, upcoming dates other than the
+ * soonest stay on the server). Before that migration is live, the table as before.
+ */
+async function fetchSubscriptionRows(): Promise<SubscriptionRow[]> {
+  if (!supabase) throw new Error('not_configured');
+  const gated = await supabase.rpc('get_my_subscriptions');
+  if (!gated.error) return Array.isArray(gated.data) ? (gated.data as SubscriptionRow[]) : [];
+  if (gated.error.code !== MISSING_FUNCTION) throw new Error(`subscriptions: ${gated.error.code ?? ''} ${gated.error.message}`);
+  const { data, error } = await supabase.from('subscriptions').select('*').returns<SubscriptionRow[]>();
+  if (error) throw new Error(`subscriptions: ${error.code ?? ''} ${error.message}`);
+  return data;
 }
 
 /** Whole days from `today` to an ISO date (negative when past), calendar dates only. */

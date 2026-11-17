@@ -15,6 +15,7 @@ import {
   type PlanCatalog,
 } from '../plans';
 import type { DashState } from '../useDashboard';
+import { sourceOf, trackFreemium } from '../freemium';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 type Period = 'monthly' | 'yearly';
@@ -58,6 +59,12 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
   const lemon = lemonSqueezyOn();
   const provider = lemon ? 'Lemon Squeezy' : 'Paddle';
   const buyable = lemon ? !onPaid && !!chosen : canBuy(chosen?.providerPriceId, onPaid);
+
+  // Where the visit came from (?source= on an upgrade link): recorded once, no merchant data.
+  useEffect(() => {
+    const source = sourceOf(window.location.search);
+    if (source) trackFreemium('plans_opened', source);
+  }, []);
 
   // Back from Lemon Squeezy's checkout: the plan switches only when its signed webhook arrives, so
   // say so and re-read the plan a few times; the address loses ?checkout=done at once.

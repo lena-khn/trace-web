@@ -5,6 +5,7 @@ import { PageHead, SubscriptionTable, WebInboxFilter } from '../components';
 import { monthTitle } from '../format';
 import { groupOf, sortSubs } from '../list';
 import type { DashActions, DashState } from '../useDashboard';
+import { FreemiumGate } from '../FreemiumGate';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -24,7 +25,9 @@ export function Upcoming({ state, actions }: { state: Ready; actions: DashAction
     display,
     data.rates,
   );
-  const undated = active.filter((s) => !s.nextRenewal || s.nextRenewal < today).length;
+  // A date Free doesn't show is known, not missing: those are behind the gate below, not "no date".
+  const undated = active.filter((s) => !s.dateHidden && (!s.nextRenewal || s.nextRenewal < today)).length;
+  const gate = data.upcomingGate;
 
   const months = new Map<string, typeof dated>();
   for (const s of dated) {
@@ -37,13 +40,24 @@ export function Upcoming({ state, actions }: { state: Ready; actions: DashAction
       <PageHead title="Upcoming charges" subtitle="Verified subscriptions with a known next charge.">
         <WebInboxFilter accounts={data.accounts} selected={state.selectedInbox} onSelect={actions.selectInbox} />
       </PageHead>
-      {dated.length === 0 && <p className="body">No upcoming charges with a known date.</p>}
+      {dated.length === 0 && !(gate && gate.hiddenCount > 0) && <p className="body">No upcoming charges with a known date.</p>}
       {[...months.entries()].map(([key, subs]) => (
         <section key={key} className="section">
           <h2 className="section__title">{monthTitle(`${key}-01`)}</h2>
           <SubscriptionTable subs={subs} data={data} />
         </section>
       ))}
+      {gate && (
+        <FreemiumGate
+          gate={gate}
+          one="charge"
+          many="charges"
+          body="Pro shows every upcoming charge and reminds you 7, 3 and 1 day before each one."
+          source="upcoming_charges"
+          display={data.currency}
+          rates={data.rates}
+        />
+      )}
       {undated > 0 && (
         <p className="note">
           {undated} active {undated === 1 ? 'subscription has' : 'subscriptions have'} no upcoming date in the

@@ -25,6 +25,11 @@
   --web-facts-key: 150px;
   --web-col-amount: 150px;
   --web-detail-name-min: 140px;
+  /* Free plan gate. */
+  --free-gate-blur: 3px;
+  --free-gate-amount: 72px;
+  --free-gate-phone-rows: 120px;
+  --free-gate-fade: rgba(10, 10, 12, 0.92);
   --web-col-date: 160px;
   --web-col-status: 150px;
   --web-col-action: 130px;
@@ -2305,4 +2310,173 @@ a.tag {
   .pro-hero__chip {
     display: none;
   }
+}
+
+/* ---------- Free plan gate (2026-11-18): what Free doesn't show, and the way to Pro ---------- */
+
+/* Generic placeholder rows: shapes only, no text. The hidden rows never reach the page. */
+.free-gate {
+  /* Rows and message share one cell, so the box is as tall as the taller of the two: the message
+     and its button are never clipped, whatever the width. */
+  display: grid;
+  border-radius: var(--radius-bar);
+  overflow: clip;
+  margin-top: var(--gap-m);
+}
+
+.free-gate__rows,
+.free-gate__panel {
+  grid-area: 1 / 1;
+}
+
+.free-gate__rows {
+  filter: blur(var(--free-gate-blur));
+  opacity: 0.55;
+  user-select: none;
+  pointer-events: none;
+}
+
+.free-gate__row {
+  display: grid;
+  grid-template-columns: var(--icon-circle) minmax(0, 1fr) var(--free-gate-amount);
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-m) var(--gap-l);
+  border-bottom: 1px solid var(--divider);
+}
+
+.free-gate__logo {
+  width: var(--icon-circle);
+  height: var(--icon-circle);
+  border-radius: 50%;
+  background: var(--glass-border-strong);
+}
+
+.free-gate__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+
+.free-gate__lines > span,
+.free-gate__amount {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-border-strong);
+}
+
+.free-gate__lines > span:first-child {
+  width: 60%;
+}
+
+.free-gate__lines > span:last-child {
+  width: 35%;
+}
+
+/* The message sits over the rows on a fade, so it reads first. */
+.free-gate__panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-s);
+  padding: var(--gap-m) var(--gap-l);
+  text-align: center;
+  background: linear-gradient(180deg, transparent 0%, var(--free-gate-fade) 45%);
+}
+
+.free-gate__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--gap-s);
+  font-weight: 600;
+  font-size: var(--fs-title);
+}
+
+.free-gate__summary > span + span::before {
+  content: '·';
+  margin-right: var(--gap-s);
+  color: var(--text-3);
+}
+
+.free-gate__risk {
+  color: var(--red);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.free-gate__body {
+  color: var(--text-2);
+  font-size: var(--fs-body);
+  max-width: 44ch;
+}
+
+.free-gate__cta {
+  border-radius: var(--radius-pill);
+}
+
+/* Phones: the panel goes under the rows instead of over them, so nothing is squeezed or clipped. */
+@media (max-width: 599px) {
+  .free-gate__rows {
+    max-height: var(--free-gate-phone-rows);
+    overflow: hidden;
+  }
+
+  .free-gate__rows {
+    grid-area: 1 / 1;
+  }
+
+  .free-gate__panel {
+    grid-area: 2 / 1;
+    background: none;
+    padding-top: 0;
+  }
+
+  .free-gate__cta {
+    width: 100%;
+  }
+
+  /* The two parts go on two lines here: no separator left at the start of the second. */
+  .free-gate__summary {
+    flex-direction: column;
+  }
+
+  .free-gate__summary > span + span::before {
+    content: none;
+  }
+}
+
+/* The value summary on Overview for Free (real totals only). */
+.free-summary {
+  border-radius: var(--radius-bar);
+  padding: var(--gap-l);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+}
+
+.free-summary__lead {
+  font-size: var(--fs-section);
+  font-weight: 600;
+}
+
+.free-summary__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-xs) var(--gap-l);
+  color: var(--text-2);
+  font-size: var(--fs-body);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.free-summary__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-s) var(--gap-m);
 }

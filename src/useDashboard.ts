@@ -41,6 +41,7 @@ import {
   startScan,
 } from './gmail';
 import { fetchAllSubscriptions, fetchMyPlan, type MyPlan, type WebSubscription } from './data';
+import { fetchTrialsGate, fetchUpcomingGate, type TrialsGate, type UpcomingGate } from './freemium';
 import { dismissAlerts, fetchAlerts, markAlertsOpened, markAlertsRead, type Alert } from './alerts';
 import { fetchActivity, fetchBankCharges, type ActivityItem, type BankCharge } from './payments';
 import { reportCancelled } from './cancel';
@@ -50,6 +51,8 @@ import { legacyAddress, navigate, parseRoute, routeHref } from './route';
 
 /** A burst of changes (a scan saving many rows) becomes one reload. */
 const LIVE_DEBOUNCE_MS = 800;
+/** Coming back to the tab reloads, at most this often. */
+const FOCUS_RELOAD_MS = 60_000;
 /** While an inbox is being read, check for new results this often. */
 const SCANNING_REFRESH_MS = 15_000;
 /** Otherwise refresh this often while the tab is visible (and whenever it comes back into view). */
@@ -82,6 +85,10 @@ export type Dashboard = {
   activity: ActivityItem[] | null;
   /** Bank and card charges (get_bank_charges); null before that database update or on an error. */
   bankCharges: BankCharge[] | null;
+  /** What Free doesn't show of the upcoming charges (null before the database update or on an error). */
+  upcomingGate: UpcomingGate | null;
+  /** The same for free trials. */
+  trialsGate: TrialsGate | null;
   at: string;
 };
 
@@ -218,6 +225,7 @@ export function useDashboard(): {
     try {
       // Inboxes first: the total counts only connected inboxes (plus hand-added subscriptions).
       const accountsLoad = fetchAccounts();
+      const trialsLoad = fetchTrialsGate().catch(() => null);
       const [
         currency,
         accounts,
@@ -234,6 +242,8 @@ export function useDashboard(): {
         alerts,
         activity,
         bankCharges,
+        upcomingGate,
+        trialsGated,
       ] = await withTimeout(
         Promise.all([
           fetchDisplayCurrency().catch(() => null),
@@ -242,7 +252,8 @@ export function useDashboard(): {
           fetchAllSubscriptions(),
           fetchSubscriptionSources().catch(() => new Map<string, string[]>()),
           fetchRates(),
-          fetchActiveTrials().catch(() => [] as Trial[]),
+          // Trials come from get_trials_gate; before that database update, read as before.
+          trialsLoad.then((gated) => (gated ? gated.trials : fetchActiveTrials().catch(() => [] as Trial[]))),
           fetchSavings().catch(() => null),
           fetchMyPlan().catch(() => null),
           fetchCardRoutes().catch(() => ({}) as Record<string, CardRoute>),
@@ -251,6 +262,8 @@ export function useDashboard(): {
           fetchAlerts().catch(() => null),
           fetchActivity().catch(() => null),
           fetchBankCharges().catch(() => null),
+          fetchUpcomingGate().catch(() => null),
+          trialsLoad,
         ]),
         LOAD_TIMEOUT_MS,
         'load',
@@ -284,6 +297,8 @@ export function useDashboard(): {
         alerts,
         activity,
         bankCharges,
+        upcomingGate,
+        trialsGate: trialsGated?.gate ?? null,
         at: new Date().toISOString(),
       });
       setFailed(false);
@@ -319,6 +334,20 @@ export function useDashboard(): {
     setData(null);
     setFailed(false);
     if (userId) void load();
+  }, [userId, load]);
+
+  // Back to the tab: the plan may have changed elsewhere (bought on another device, refunded,
+  // expired). Everything is read again, the plan and what it shows included, at most once a minute.
+  const lastFocusLoad = useRef(0);
+  useEffect(() => {
+    if (!userId) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastFocusLoad.current < FOCUS_RELOAD_MS) return;
+      lastFocusLoad.current = Date.now();
+      void load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [userId, load]);
 
   // Live: new exchange rates (saved by the backend's hourly job) reload, so every converted amount

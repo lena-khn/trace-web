@@ -7,7 +7,7 @@ import { PageHead } from '../components';
 import { daysText, daysUntil } from '../data';
 import { routeHref } from '../route';
 import type { DashActions, DashState } from '../useDashboard';
-import { useProLock } from '../ProPrompt';
+import { plansHref, trackFreemium } from '../freemium';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -46,7 +46,7 @@ function whenText(createdAt: string, today: string): string {
 export function Alerts({ state, actions }: { state: Ready; actions: DashActions }) {
   const { data } = state;
   const [filter, setFilter] = useState<AlertFilter>('all');
-  const askPro = useProLock();
+
   const today = localToday();
   const alerts = data.alerts;
   const problems = data.accounts.filter(
@@ -85,11 +85,12 @@ export function Alerts({ state, actions }: { state: Ready; actions: DashActions 
 
       {data.plan?.tier === 'free' && (
         <p className="note">
-          <Icon name="alert" size={14} />
-          Renewal, trial and price alerts are Pro.{' '}
-          <button type="button" className="link" onClick={() => askPro('alerts')}>
+          <Icon name="bell" size={14} />
+          Free reminds you the day before your next charge and your next trial end. Get reminded 7 days earlier
+          with Pro, plus price-increase and duplicate-subscription alerts.{' '}
+          <a className="link" href={plansHref('alerts')} onClick={() => trackFreemium('pro_upgrade_clicked', 'alerts')}>
             See Pro
-          </button>
+          </a>
         </p>
       )}
 

@@ -12,6 +12,7 @@ const sub = (over: Partial<WebSubscription> = {}): WebSubscription => ({
   amountText: null,
   interval: 'month',
   nextRenewal: null,
+  dateHidden: false,
   account: 'a@example.com',
   accountIds: ['inbox-a'],
   verification: { state: 'verified', reasons: [], byUser: false },

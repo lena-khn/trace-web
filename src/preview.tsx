@@ -43,6 +43,17 @@ function stretch<T extends { provider: string; plan: string | null; price: { amo
   };
 }
 
+// ?plan=free: the server keeps every upcoming date but the soonest (get_my_subscriptions); SAMPLE.
+const todayIso = new Date().toISOString().slice(0, 10);
+const soonestId = [...base.subscriptions]
+  .filter((s) => s.nextRenewal && s.nextRenewal >= todayIso)
+  .sort((a, b) => a.nextRenewal!.localeCompare(b.nextRenewal!))[0]?.id;
+function freeView<T extends { id: string; nextRenewal: string | null; dateHidden: boolean }>(s: T): T {
+  if (!free || s.id === soonestId || !s.nextRenewal || s.nextRenewal < todayIso) return s;
+  return { ...s, nextRenewal: null, dateHidden: true };
+}
+const sampleTrials = readies.flatMap((r) => r.trials ?? []).filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i);
+
 const state: Extract<DashState, { kind: 'ready' }> = {
   kind: 'ready',
   user: stress ? { ...base.user, email: 'alexandra.montgomery-wellington.personal@gmail.com' } : base.user,
@@ -64,9 +75,10 @@ const state: Extract<DashState, { kind: 'ready' }> = {
       nextRetryAt: i === 2 ? daysAgo(-3) : null,
       failureReason: i === 2 ? ('insufficient_funds' as const) : null,
       detectedId: s.manual ? null : `sample-${s.id}`,
-    })),
+      dateHidden: false,
+    })).map(freeView),
     rates: base.rates ?? null,
-    trials: readies.flatMap((r) => r.trials ?? []).filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i),
+    trials: free ? sampleTrials.slice(0, 1) : sampleTrials,
     savings: readies.find((r) => r.savings)?.savings ?? null,
     plan: free
       ? { tier: 'free', source: null, maxInboxes: 1, activeInboxes: 1, heldInboxIds: [], features: [] }
@@ -109,6 +121,28 @@ const state: Extract<DashState, { kind: 'ready' }> = {
       { id: 'b-c9', kind: 'succeeded' as const, merchant: 'Cursor', domain: 'cursor.com', amountRaw: 'Rs.18,321.12', amount: 18321.12, currency: 'PKR', at: daysAgo(40).toISOString(), accountId: null, subscriptionId: null },
       { id: 'b-g1', kind: 'one_time' as const, merchant: 'Bookshop', domain: null, amountRaw: 'Rs.4,198.00', amount: 4198, currency: 'PKR', at: daysAgo(20).toISOString(), accountId: null, subscriptionId: null },
     ],
+    // SAMPLE gate numbers for the layout (the real ones come from get_upcoming_charges / get_trials_gate).
+    upcomingGate: {
+      tier: free ? 'free' : 'paid',
+      currency: base.spending?.monthly.currency ?? DEFAULT_CURRENCY,
+      windowDays: 30,
+      hiddenCount: free ? 3 : 0,
+      hiddenTotal: free ? 8423 : null,
+      totalCount: 4,
+      totalAmount: 11780,
+      weekCount: 2,
+      weekAmount: 7694,
+    },
+    trialsGate: {
+      tier: free ? 'free' : 'paid',
+      currency: base.spending?.monthly.currency ?? DEFAULT_CURRENCY,
+      windowDays: 30,
+      hiddenCount: free ? Math.max(sampleTrials.length - 1, 0) : 0,
+      hiddenTotal: free ? 2790 : null,
+      hiddenUnpriced: 0,
+      endingThisWeek: 1,
+      activeCount: sampleTrials.length,
+    },
     at: new Date().toISOString(),
   },
 };
