@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Icon } from './shared/components/Icon';
 import { LogoMark } from './shared/components/ui';
 import { buyNow, canBuy } from './paddle';
+import { lemonSqueezyOn, startCheckout } from './lemonsqueezy';
 import { fetchPlanCatalog, priceText, yearlySaving, type PlanCatalog } from './plans';
 import {
   DAILY_CHIPS,
@@ -219,6 +220,17 @@ function ProDialog({
     if (phase !== 'idle' || checkoutInFlight) return;
     setProblem(null);
     trackPro('pro_upgrade_clicked', kind, feature);
+    if (lemonSqueezyOn() && chosen) {
+      // Lemon Squeezy's own checkout page; it returns to Plans, which waits for the webhook.
+      checkoutInFlight = true;
+      setPhase('checkout');
+      trackPro('pro_checkout_opened', kind, feature);
+      const r = await startCheckout(period);
+      checkoutInFlight = false;
+      setProblem(r.error);
+      setPhase('idle');
+      return;
+    }
     if (!chosen || !canBuy(chosen.providerPriceId, false)) {
       // No checkout here yet: Plans, and back to this screen after paying there.
       rememberReturn(`${window.location.pathname}${window.location.search}`);
@@ -363,7 +375,11 @@ function ProDialog({
               {phase === 'unconfirmed' ? 'Close' : 'Maybe later'}
             </button>
             <p className="pro-dialog__fine">
-              {chosen && canBuy(chosen.providerPriceId, false) ? 'Secure checkout by Paddle. ' : ''}
+              {chosen && lemonSqueezyOn()
+                ? 'Secure checkout by Lemon Squeezy. '
+                : chosen && canBuy(chosen.providerPriceId, false)
+                  ? 'Secure checkout by Paddle. '
+                  : ''}
               Cancel anytime. Your data stays if you go back to Free.
             </p>
           </div>

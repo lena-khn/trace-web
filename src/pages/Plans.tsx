@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { LEGAL_LINKS } from '../legal';
 import { buyNow, canBuy, openBillingPortal } from '../paddle';
+import { backFromCheckout, lemonSqueezyOn, openLemonPortal, startCheckout } from '../lemonsqueezy';
 import { Icon } from '../shared/components/Icon';
 import { LogoMark } from '../shared/components/ui';
 import {
@@ -53,11 +54,37 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
   const onPaid = plan?.tier === 'paid';
   const currency = monthly?.currency ?? 'USD';
   const chosen = period === 'monthly' ? monthly : yearly;
-  const buyable = canBuy(chosen?.providerPriceId, onPaid);
+  // Lemon Squeezy when switched on (the server picks its variant for the period), else Paddle.
+  const lemon = lemonSqueezyOn();
+  const provider = lemon ? 'Lemon Squeezy' : 'Paddle';
+  const buyable = lemon ? !onPaid && !!chosen : canBuy(chosen?.providerPriceId, onPaid);
+
+  // Back from Lemon Squeezy's checkout: the plan switches only when its signed webhook arrives, so
+  // say so and re-read the plan a few times; the address loses ?checkout=done at once.
+  useEffect(() => {
+    if (!backFromCheckout(window.location.href)) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('checkout');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    setCheckout({ tone: 'info', text: 'Thanks. Your plan switches to Pro as soon as Lemon Squeezy confirms the payment.' });
+    const timers = [2000, 6000, 15000, 30000, 60000].map((ms) => setTimeout(() => onPurchased?.(), ms));
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Paddle takes the payment; Trace switches the plan only when Paddle's signed webhook arrives, so
   // after a completed checkout the plan is re-read a few times until it shows Paid.
   const buy = () => {
+    if (lemon) {
+      if (buying) return;
+      setBuying(true);
+      setCheckout(null);
+      void startCheckout(period).then((r) => {
+        setBuying(false);
+        setCheckout({ tone: 'error', text: r.error });
+      });
+      return;
+    }
     if (!chosen?.providerPriceId || buying) return;
     setBuying(true);
     setCheckout(null);
@@ -80,12 +107,12 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
       : buyable
         ? 'You’re on Free.'
         : 'You’re on Free. Paying on the web isn’t available yet; it opens once payments are set up.';
-  const paddleBilling = onPaid && plan?.source === 'paddle';
+  const billingSource = onPaid && (plan?.source === 'paddle' || plan?.source === 'lemonsqueezy') ? plan.source : null;
   const manage = () => {
     if (buying) return;
     setBuying(true);
     setCheckout(null);
-    void openBillingPortal().then((r) => {
+    void (billingSource === 'lemonsqueezy' ? openLemonPortal() : openBillingPortal()).then((r) => {
       setBuying(false);
       if (r) setCheckout({ tone: 'error', text: r.error });
     });
@@ -173,7 +200,7 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
                   : 'Upgrading on the web opens once payments are set up. Nothing can be charged yet.'
             }
             action={
-              paddleBilling ? (
+              billingSource ? (
                 <>
                   <button
                     type="button"
@@ -186,7 +213,7 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
                     Manage billing
                   </button>
                   <p className="note web-pricecard__fine">
-                    Payment method, invoices and cancelling, on Paddle.{' '}
+                    Payment method, invoices and cancelling, on {billingSource === 'lemonsqueezy' ? 'Lemon Squeezy' : 'Paddle'}.{' '}
                     <a href={LEGAL_LINKS.refunds} target="_blank" rel="noopener">
                       Refund Policy
                     </a>
@@ -210,7 +237,7 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
                     Buy now · {chosen ? priceText(chosen) : ''}
                     {period === 'monthly' ? '/month' : '/year'}
                   </button>
-                  <p className="note web-pricecard__fine">Secure checkout by Paddle. Cancel anytime.</p>
+                  <p className="note web-pricecard__fine">Secure checkout by {provider}. Cancel anytime.</p>
                   <p className="note web-pricecard__fine">
                     Renews automatically until you cancel. By buying you agree to the{' '}
                     <a href={LEGAL_LINKS.terms} target="_blank" rel="noopener">

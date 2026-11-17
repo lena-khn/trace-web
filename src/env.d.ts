@@ -11,6 +11,8 @@ interface ImportMetaEnv {
   readonly VITE_PADDLE_CLIENT_TOKEN?: string;
   /** 'production' for live payments; anything else uses Paddle's sandbox. */
   readonly VITE_PADDLE_ENV?: string;
+  /** "lemonsqueezy": Buy now goes through Lemon Squeezy (functions/lemonsqueezy-checkout). */
+  readonly VITE_BILLING_PROVIDER?: string;
 }
 
 interface ImportMeta {
