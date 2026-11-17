@@ -25,6 +25,8 @@
   --web-facts-key: 150px;
   --web-col-amount: 150px;
   --web-detail-name-min: 140px;
+  /* Room kept under the page while the floating notice is open. */
+  --web-notice-space: 120px;
   /* Free plan gate. */
   --free-gate-blur: 3px;
   --free-gate-amount: 72px;
@@ -81,6 +83,17 @@
   bottom: var(--gutter);
   transform: translateX(-50%);
   width: min(var(--web-narrow), calc(100% - var(--gutter) * 2));
+}
+
+/* The floating notice is solid: the page's text never shows through it. */
+.web__notice .notice {
+  background: var(--web-dialog-solid);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* While it's open, the page ends higher, so its last lines can scroll above the notice. */
+.web:has(.web__notice .notice) .web-main {
+  padding-bottom: var(--web-notice-space);
 }
 
 /* ---------- Shell: sidebar | page (+ right panel) ---------- */
@@ -820,7 +833,11 @@ a.button--ghost {
   flex-direction: column;
 }
 
-.web-pricecard > .web-pricecard__group:last-of-type {
+/* Space between the last feature and the button or status line. (It used :last-of-type, which
+   matched the button's own div, so the button sat flush on the last row and covered its "Coming"
+   badge.) margin-top: auto still pushes the button to the bottom of a taller card. */
+.web-pricecard__group:has(+ .web-pricecard__action),
+.web-pricecard__group:has(+ .web-pricecard__status) {
   margin-bottom: var(--gap-l);
 }
 
