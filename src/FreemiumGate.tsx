@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Icon } from './shared/components/Icon';
 import type { Rates } from './shared/lib/money';
 import { showMoney } from './currency';
 import { moreText, onceThisSession, plansHref, trackFreemium, type HiddenSummary, type UpgradeSource } from './freemium';
@@ -74,6 +75,13 @@ export function FreemiumGate({
   );
 }
 
+/** Three of Pro's live features (plans.ts), in plain words. */
+const PRO_PERKS = [
+  'Reminders before every charge and trial ends',
+  'Alerts when a price goes up',
+  'Every Gmail inbox, not just one',
+];
+
 /**
  * Free plan, on Overview: what the user really pays, from the server's totals only (verified,
  * running subscriptions; never estimated). Each fact shows only when the server has it. One
@@ -101,7 +109,10 @@ export function FreeSummary({
   if (!show) return null;
   const noun = count === 1 ? 'subscription' : 'subscriptions';
   return (
-    <section className="free-summary glass rise" aria-label="Your subscription spending">
+    <section className="free-summary free-summary--pro glass rise" aria-label="Your subscription spending">
+      <span className="free-summary__badge">
+        <Icon name="sparkle" size={12} /> Pro
+      </span>
       <p className="free-summary__lead">
         You’re paying {monthly}/month across {count} {noun}.
       </p>
@@ -110,14 +121,25 @@ export function FreeSummary({
         {trialsThisWeek > 0 && <li>{trialsThisWeek} {trialsThisWeek === 1 ? 'trial ends' : 'trials end'} this week</li>}
         {upcoming && <li>{upcoming} due in the next 30 days</li>}
       </ul>
-      <div className="free-summary__row">
-        <p className="note">
+      <div className="free-summary__pro">
+        <p className="free-summary__pitch">
           {upcoming
             ? `Pro watches all ${count} ${noun} every day and reminds you 7 days before each charge.`
             : 'Pro reminds you 7, 3 and 1 day before every charge and trial.'}
         </p>
-        <a className="link" href={plansHref('summary')} onClick={() => trackFreemium('pro_upgrade_clicked', 'summary')}>
-          See Pro
+        <ul className="free-summary__perks">
+          {PRO_PERKS.map((perk) => (
+            <li key={perk}>
+              <Icon name="check" size={14} /> {perk}
+            </li>
+          ))}
+        </ul>
+        <a
+          className="button button--light free-summary__cta"
+          href={plansHref('summary')}
+          onClick={() => trackFreemium('pro_upgrade_clicked', 'summary')}
+        >
+          See Pro <Icon name="arrowRight" size={16} />
         </a>
       </div>
     </section>
