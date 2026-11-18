@@ -61,6 +61,32 @@ export function chargesOf(items: ActivityItem[]): ActivityItem[] {
   );
 }
 
+/** Why an upcoming charge is shown in red on the Overview. */
+export type ChargeFlag = 'auto_renews' | 'unexpected';
+
+/**
+ * Flags for one upcoming charge, from evidence only:
+ * - auto_renews: its emails state that it renews automatically (auto-renewal status "on");
+ * - unexpected: its most recent charge differed from the one before with no price notice in between
+ *   (the app's unexpected_charge rule, buildActivity). Nothing until the activity feed has loaded.
+ */
+export function chargeFlags(
+  sub: { id: string; autoRenewal: { status: string } },
+  activity: ActivityItem[] | null,
+): ChargeFlag[] {
+  const flags: ChargeFlag[] = [];
+  if (sub.autoRenewal.status === 'on') flags.push('auto_renews');
+  // The feed is newest first, so the first charge found is the latest one.
+  const latest = activity ? chargesOf(activity).find((item) => item.subscriptionId === sub.id) : undefined;
+  if (latest?.event === 'unexpected_charge') flags.push('unexpected');
+  return flags;
+}
+
+/** Words for the flags, read by screen readers and shown on hover. */
+export function chargeFlagText(flags: ChargeFlag[]): string {
+  return flags.map((flag) => (flag === 'auto_renews' ? 'Renews automatically' : 'Last charge was unexpected')).join(' · ');
+}
+
 /** Failed payment attempts in the feed (each failure email, newest first). */
 export function failuresOf(items: ActivityItem[]): ActivityItem[] {
   return items.filter((i) => i.event === 'payment_failed');

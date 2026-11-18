@@ -23,6 +23,7 @@ import { showMoney } from '../currency';
 import type { DashActions, DashState } from '../useDashboard';
 import { FreeSummary, atRisk } from '../FreemiumGate';
 import { plansHref, trackFreemium } from '../freemium';
+import { chargeFlagText, chargeFlags } from '../payments';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -233,8 +234,18 @@ export function Overview({
           <div className="web-strip">
             {week.map((s) => {
               const sub = active.find((a) => a.id === s.id)!;
+              // Red when it renews automatically or its last charge was unexpected (evidence only).
+              const flags = chargeFlags(sub, data.activity);
+              const flagText = flags.length ? chargeFlagText(flags) : undefined;
               return (
-                <button key={s.id} type="button" className="web-charge glass rise" onClick={() => openSubscription(s.id)}>
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`web-charge glass rise${flags.length ? ' web-charge--flagged' : ''}`}
+                  title={flagText}
+                  aria-description={flagText}
+                  onClick={() => openSubscription(s.id)}
+                >
                   <ProviderLogo sub={sub} />
                   <span className="card__text">
                     <span className="card__title">{s.provider}</span>
