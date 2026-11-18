@@ -27,7 +27,8 @@ export const extensionIds = parseExtensionIds(
 /** The first configured ID (kept for callers that need one). */
 export const extensionId = extensionIds[0] ?? null;
 
-const WAIT_MS = 1500;
+// A sleeping extension worker that also renews its session can take a few seconds to answer.
+const WAIT_MS = 5000;
 
 type ChromeRuntime = {
   sendMessage: (id: string, message: unknown, reply: (response: unknown) => void) => void;
@@ -41,7 +42,7 @@ function runtime(): ChromeRuntime | null {
 
 /** Sends one message; null when there is no extension, it doesn't answer, or it isn't allowed. */
 export type ExtensionMessage =
-  | { type: 'trace:who' | 'trace:handoff' }
+  | { type: 'trace:who' | 'trace:handoff' | 'trace:open' }
   /** Opens the extension's own Cancel window for this subscription; nothing runs until the user starts it there. */
   | { type: 'trace:cancel'; subscriptionId: string };
 
@@ -68,7 +69,7 @@ function askOne(message: ExtensionMessage, id: string): Promise<unknown> {
   const r = runtime();
   if (!r || !id) return Promise.resolve(null);
   return new Promise((done) => {
-    const timer = setTimeout(() => done(null), message.type === 'trace:handoff' ? 15_000 : WAIT_MS);
+    const timer = setTimeout(() => done(null), message.type === 'trace:who' ? WAIT_MS : 15_000);
     try {
       r.sendMessage(id, message, (response) => {
         clearTimeout(timer);
@@ -119,4 +120,92 @@ export async function continueFromExtension(): Promise<{ error: string } | null>
 export async function openExtensionCancel(subscriptionId: string): Promise<boolean> {
   const r = (await askExtension({ type: 'trace:cancel', subscriptionId })) as { opened?: unknown } | null;
   return r?.opened === true;
+}
+
+/**
+ * Open Full Dashboard (the extension opened this tab). Asked once, when this page loads signed out:
+ * the extension answers only the tab it just opened, within a minute, once, with a 60-second
+ * single-use code from the backend. The code is redeemed here (web-handoff, from this origin) for a
+ * one-time login token, turned at once into this site's OWN session. Nothing goes in the address,
+ * and nothing is saved anywhere but Supabase's own session for this site.
+ *
+ * - 'none': not opened by the extension (or no extension): show the sign-in page as usual.
+ * - 'signed-in': this site now has a session for the extension's account.
+ * - otherwise a message for the sign-in page.
+ */
+export type OpenResult = { status: 'none' } | { status: 'signed-in'; destination: string } | { status: 'error'; message: string };
+
+export const OPEN_MESSAGES = {
+  signedOut: 'Your Trace extension is signed out. Sign in below.',
+  accountChanged: 'The Trace extension switched accounts. Sign in below, or open the dashboard from the extension again.',
+  expired: 'That dashboard link expired or was already used. Open it from the Trace extension again, or sign in below.',
+  failed: 'Trace couldn’t sign you in from the extension. Sign in below.',
+} as const;
+
+/** Only Overview for now; anything else from the backend lands on Overview too. */
+export function safeDestination(value: unknown): string {
+  return value === '/overview' ? value : '/overview';
+}
+
+export type OpenDeps = {
+  ask: () => Promise<unknown>;
+  redeem: (code: string) => Promise<{ tokenHash?: unknown; userId?: unknown; error?: unknown; status?: number } | null>;
+  verify: (tokenHash: string) => Promise<{ userId: string | null; error: boolean }>;
+  signOut: () => Promise<void>;
+};
+
+export async function openFromExtension(deps: OpenDeps): Promise<OpenResult> {
+  const r = (await deps.ask()) as { pending?: unknown; signedIn?: unknown; error?: unknown; code?: unknown; userId?: unknown } | null;
+  if (!r || r.pending !== true) return { status: 'none' };
+  if (r.signedIn === false) return { status: 'error', message: OPEN_MESSAGES.signedOut };
+  if (r.error === 'account_changed') return { status: 'error', message: OPEN_MESSAGES.accountChanged };
+  if (typeof r.code !== 'string' || typeof r.userId !== 'string') return { status: 'error', message: OPEN_MESSAGES.failed };
+  const redeemed = await deps.redeem(r.code);
+  if (!redeemed || typeof redeemed.tokenHash !== 'string') {
+    return { status: 'error', message: redeemed?.error === 'invalid_code' ? OPEN_MESSAGES.expired : OPEN_MESSAGES.failed };
+  }
+  // The code must be for the account the extension said it was for.
+  if (redeemed.userId !== r.userId) return { status: 'error', message: OPEN_MESSAGES.failed };
+  const verified = await deps.verify(redeemed.tokenHash);
+  if (verified.error) return { status: 'error', message: OPEN_MESSAGES.expired };
+  if (verified.userId !== r.userId) {
+    // Never keep a session for an account nobody asked for.
+    await deps.signOut();
+    return { status: 'error', message: OPEN_MESSAGES.failed };
+  }
+  return { status: 'signed-in', destination: safeDestination((redeemed as { destination?: unknown }).destination) };
+}
+
+/** The real calls behind openFromExtension. */
+export async function signInFromDashboardOpen(): Promise<OpenResult> {
+  const client = supabase;
+  if (!client || extensionIds.length === 0 || !runtime()) return { status: 'none' };
+  return openFromExtension({
+    ask: () => askExtension({ type: 'trace:open' }),
+    redeem: async (code) => {
+      const { data, error } = await client.functions.invoke<{ tokenHash?: string; userId?: string; destination?: string }>(
+        'web-handoff',
+        { body: { action: 'redeem', code } },
+      );
+      if (!error) return data;
+      // A used or expired code is a 410 with { error: 'invalid_code' }.
+      const context = (error as { context?: Response }).context;
+      const body = context && typeof context.json === 'function' ? await context.json().catch(() => null) : null;
+      console.error('[auth] dashboard code not redeemed', context?.status ?? 'network');
+      return { error: (body as { error?: unknown } | null)?.error ?? 'failed' };
+    },
+    verify: async (tokenHash) => {
+      const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
+      if (error) console.error('[auth] dashboard sign-in failed', error.code ?? error.status ?? 'unknown');
+      return { userId: data.user?.id ?? null, error: !!error };
+    },
+    signOut: async () => {
+      await client.auth.signOut({ scope: 'local' });
+    },
+  });
+}
+
+/** Whether this page might have been opened by the extension (worth asking before showing sign-in). */
+export function mayAskExtension(): boolean {
+  return !!supabase && extensionIds.length > 0 && !!runtime();
 }

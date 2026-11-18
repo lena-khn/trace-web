@@ -45,7 +45,13 @@ import { fetchTrialsGate, fetchUpcomingGate, type TrialsGate, type UpcomingGate 
 import { dismissAlerts, fetchAlerts, markAlertsOpened, markAlertsRead, type Alert } from './alerts';
 import { fetchActivity, fetchBankCharges, type ActivityItem, type BankCharge } from './payments';
 import { reportCancelled } from './cancel';
-import { continueFromExtension, extensionUser, type ExtensionUser } from './extension';
+import {
+  continueFromExtension,
+  extensionUser,
+  mayAskExtension,
+  signInFromDashboardOpen,
+  type ExtensionUser,
+} from './extension';
 import { supabase } from './supabase';
 import { legacyAddress, navigate, parseRoute, routeHref } from './route';
 import { clearDashboardCopies, readDashboardCopy, savedSessionUser, writeDashboardCopy } from './loadCache';
@@ -204,6 +210,14 @@ function toUser(user: User): TraceUser {
   return { email: user.email ?? '', name: name?.split(' ')[0] ?? null };
 }
 
+/** The extension is asked about Open Full Dashboard once per page load (not again on a re-mount). */
+let openAsked = false;
+function takeOpenAsk(): boolean {
+  if (openAsked) return false;
+  openAsked = true;
+  return true;
+}
+
 export function useDashboard(): {
   state: DashState;
   busy: string | null;
@@ -236,6 +250,8 @@ export function useDashboard(): {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [selectedInbox, setSelectedInbox] = useState<string | null>(null);
+  /** Signed out on load: asking the Trace extension whether it opened this tab (Open Full Dashboard). */
+  const [handingOff, setHandingOff] = useState(() => mayAskExtension());
   const inboxRef = useRef<string | null>(null);
   const loadId = useRef(0);
 
@@ -256,9 +272,24 @@ export function useDashboard(): {
       timing.current.session = sinceStart() - started;
       setSessionStuck(false);
       setConfirmed(true);
+      if (!s.session) clearDashboardCopies();
+      // Opened from the extension's Open Full Dashboard: sign in as its account before showing the
+      // sign-in page (the loading screen stays meanwhile). Asked once per page load.
+      if (!s.session && !gmail && !returnedError && takeOpenAsk()) {
+        const opened = await signInFromDashboardOpen().catch((caught: unknown) => {
+          console.error('[auth] dashboard open failed', errorKind(caught));
+          return { status: 'none' } as const;
+        });
+        if (opened.status === 'signed-in') {
+          navigate(opened.destination, { replace: true });
+          setHandingOff(false);
+          return; // the auth event sets the user
+        }
+        if (opened.status === 'error') setNotice({ tone: 'error', text: opened.message });
+      }
+      setHandingOff(false);
       setUser(s.session ? toUser(s.session.user) : null);
       setUserId(s.session?.user.id ?? null);
-      if (!s.session) clearDashboardCopies();
       if (gmail?.status === 'connected' && s.session) {
         await startScan(gmail.accountId);
         setNotice({ tone: 'info', text: 'Gmail connected. Trace is reading it now; subscriptions appear as they’re confirmed.' });
@@ -283,6 +314,7 @@ export function useDashboard(): {
       // without one, the page says Trace can't be reached instead of staying blank.
       console.error('[trace] session not read', errorKind(caught));
       trackLoad('dashboard_error', { step: 'session', error_code: errorKind(caught) });
+      setHandingOff(false);
       setSessionStuck(true);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
@@ -751,7 +783,7 @@ export function useDashboard(): {
   if (!supabase) state = { kind: 'not-configured' };
   else if (user === undefined)
     state = sessionStuck || offline ? { kind: 'error', user: null, offline } : { kind: 'loading' };
-  else if (user === null) state = { kind: 'signed-out' };
+  else if (user === null) state = handingOff ? { kind: 'loading' } : { kind: 'signed-out' };
   else if (!data)
     // A session check that stalled behind the saved account: Try again, never an endless skeleton.
     state = failed || offline || sessionStuck ? { kind: 'error', user, offline } : { kind: 'loading' };
