@@ -1107,6 +1107,13 @@ h3 {
   color-scheme: dark;
 }
 
+/* A native dropdown's options: dark list, light text (they inherit the white text otherwise). */
+select.field__input option,
+select.field__input optgroup {
+  background-color: var(--option-bg);
+  color: var(--text);
+}
+
 .field__input:focus-visible {
   outline: 2px solid var(--red);
   outline-offset: 1px;

@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   fetchAccounts: vi.fn(),
   fetchAlerts: vi.fn(),
   fetchAllSubscriptions: vi.fn(),
+  fetchActivity: vi.fn(),
 }));
 
 vi.mock('../src/shared/lib/config', () => ({
@@ -75,7 +76,7 @@ vi.mock('../src/alerts', async (original) => ({
 }));
 vi.mock('../src/payments', async (original) => ({
   ...(await original<typeof import('../src/payments')>()),
-  fetchActivity: async () => [],
+  fetchActivity: api.fetchActivity,
   fetchBankCharges: async () => [],
 }));
 vi.mock('../src/extension', async (original) => ({
@@ -124,6 +125,7 @@ beforeEach(() => {
   api.fetchAccounts.mockResolvedValue([inbox]);
   api.fetchAlerts.mockResolvedValue([]);
   api.fetchAllSubscriptions.mockResolvedValue([]);
+  api.fetchActivity.mockResolvedValue([]);
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -259,6 +261,25 @@ describe('dashboard loading', () => {
     mountHook();
     await flush();
     expect(window.location.pathname).toBe('/');
+  });
+
+  it('the page shows before the slow payment activity arrives, and the activity fills in after', async () => {
+    let answer: (v: unknown[]) => void = () => undefined;
+    api.fetchActivity.mockImplementation(() => new Promise((done) => (answer = done)));
+    const hook = mountHook();
+    await flush();
+    const first = hook.current().state;
+    expect(first.kind).toBe('ready');
+    expect(first.kind === 'ready' && first.data.activityLoading).toBe(true);
+    expect(readDashboardCopy('user-1')).toBeNull();
+    await act(async () => {
+      answer([]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const after = hook.current().state;
+    expect(after.kind === 'ready' && after.data.activity).toEqual([]);
+    expect(after.kind === 'ready' && after.data.activityLoading).toBe(false);
+    expect(readDashboardCopy('user-1')).not.toBeNull();
   });
 
   it('several reload signals at once make one load, not several', async () => {

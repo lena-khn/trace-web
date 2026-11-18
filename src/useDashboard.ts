@@ -131,6 +131,11 @@ export type Dashboard = {
   alerts: Alert[] | null;
   /** The phone app's activity feed: charges, failures, renewals… (null when it couldn't be read). */
   activity: ActivityItem[] | null;
+  /**
+   * True while the activity feed is still on its way: it is the slowest read (about 5 s), so the page
+   * shows without it and it fills in when it arrives.
+   */
+  activityLoading?: boolean;
   /** Bank and card charges (get_bank_charges); null before that database update or on an error. */
   bankCharges: BankCharge[] | null;
   /** What Free doesn't show of the upcoming charges (null before the database update or on an error). */
@@ -342,6 +347,8 @@ export function useDashboard(): {
         // Inboxes first: the total counts only connected inboxes (plus hand-added subscriptions).
         const current = () => id === loadId.current;
         const accountsLoad = essential('accounts', fetchAccounts, current);
+        // The slowest read: started with the rest, but the page doesn't wait for it.
+        const activityLoad = part('activity', fetchActivity(), previous?.activity ?? null);
         const trialsLoad = fetchTrialsGate().catch(() => null);
         const [
           currency,
@@ -357,7 +364,6 @@ export function useDashboard(): {
           awaitingProof,
           priceIncreases,
           alerts,
-          activity,
           bankCharges,
           upcomingGate,
           trialsGated,
@@ -384,7 +390,6 @@ export function useDashboard(): {
             part('cancellation', fetchAwaitingProof(), previous?.awaitingProof ?? ([] as string[])),
             part('price_increases', fetchPriceIncreases(), previous?.priceIncreases ?? ([] as PriceIncrease[])),
             part('alerts', fetchAlerts(), previous?.alerts ?? null),
-            part('activity', fetchActivity(), previous?.activity ?? null),
             part('bank_charges', fetchBankCharges(), previous?.bankCharges ?? null),
             part('upcoming', fetchUpcomingGate(), previous?.upcomingGate ?? null),
             withTimeout(trialsLoad, PART_TIMEOUT_MS, 'trials').catch(() => null),
@@ -419,7 +424,8 @@ export function useDashboard(): {
           awaitingProof,
           priceIncreases: priceIncreases.filter((p) => shownIds.has(p.subscriptionId)),
           alerts,
-          activity,
+          activity: previous?.activity ?? null,
+          activityLoading: true,
           bankCharges,
           upcomingGate,
           trialsGate: trialsGated?.gate ?? previous?.trialsGate ?? null,
@@ -430,9 +436,17 @@ export function useDashboard(): {
         lastLoadAt.current = Date.now();
         setData(next);
         setFailed(false);
+        setLoading(false);
+        // The activity feed fills in when it arrives (it has its own time limit, like every part).
+        const activity = await activityLoad;
+        if (id !== loadId.current) return;
+        const failedNow = [...new Set(failedParts)];
+        const full: Dashboard = { ...next, activity, activityLoading: false, failed: failedNow };
+        dataRef.current = { data: full, inbox };
+        setData((d) => (d ? { ...d, activity, activityLoading: false, failed: failedNow } : full));
         // Kept for the next visit: every inbox only, and only when every part loaded.
         const uid = (await supabase?.auth.getSession())?.data.session?.user.id;
-        if (uid && inbox == null && failedParts.length === 0) writeDashboardCopy(uid, next);
+        if (uid && inbox == null && failedParts.length === 0) writeDashboardCopy(uid, full);
         const ms = sinceStart() - started;
         console.info(`[trace] ${rid} load ${ms}ms`, failedParts.length ? `failed: ${failedParts.join(',')}` : 'ok');
         if (!timing.current.sent) {

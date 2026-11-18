@@ -160,7 +160,9 @@ export function Payments({ state }: { state: Ready }) {
             ))}
           </div>
         </div>
-        {activity == null ? (
+        {activity == null && data.activityLoading ? (
+          <p className="body">Loading payment history…</p>
+        ) : activity == null ? (
           <p className="body">Payment history couldn’t be loaded. It will appear when Trace answers.</p>
         ) : history.length === 0 ? (
           <p className="body">{filter === 'failed' ? 'No failed payments in your emails.' : 'No charges found in your emails yet.'}</p>
