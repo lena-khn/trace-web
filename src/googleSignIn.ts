@@ -1,4 +1,5 @@
 import { supabaseAnonKey, supabaseUrl } from './shared/lib/config';
+import { withTimeout } from './shared/lib/timeout';
 import { supabase } from './supabase';
 
 /**
@@ -48,6 +49,19 @@ function googleOauth2(): Oauth2 | null {
   return (globalThis as { google?: { accounts?: { oauth2?: Oauth2 } } }).google?.accounts?.oauth2 ?? null;
 }
 
+/** Google's script gets this long to load; then the click says so instead of waiting. */
+export const GOOGLE_SCRIPT_MS = 10_000;
+/** Each backend step after Google's window (code exchange, sign-in, Gmail link) gets this long. */
+export const STEP_TIMEOUT_MS = 20_000;
+
+/**
+ * Loads Google's script ahead of the click (the sign-in page calls it when it shows): the window then
+ * opens straight from the click, which Chrome never blocks as a pop-up.
+ */
+export function preloadGoogle(): void {
+  if (googleClientId && typeof document !== 'undefined') void loadGoogle();
+}
+
 /** Loads Google's sign-in script once. Null when it can't load (offline, blocked). */
 function loadGoogle(): Promise<Oauth2 | null> {
   const ready = googleOauth2();
@@ -66,8 +80,25 @@ function loadGoogle(): Promise<Oauth2 | null> {
   return loading;
 }
 
-/** Google's one-time code from the popup; 'cancelled' when the window is closed. */
-function requestCode(oauth2: Oauth2, clientId: string): Promise<{ code: string } | 'cancelled' | 'failed'> {
+/**
+ * Google's answer in words: the one-time code, 'cancelled' (window closed, or "Cancel" on Google's
+ * page), 'blocked' (Chrome didn't let the window open) or 'failed'.
+ */
+export function codeOutcome(
+  response: { code?: string; error?: string } | null,
+  windowError?: { type?: string },
+): { code: string } | 'cancelled' | 'blocked' | 'failed' {
+  if (windowError) {
+    if (windowError.type === 'popup_closed') return 'cancelled';
+    if (windowError.type === 'popup_failed_to_open') return 'blocked';
+    return 'failed';
+  }
+  if (response?.code) return { code: response.code };
+  return response?.error === 'access_denied' ? 'cancelled' : 'failed';
+}
+
+/** Google's one-time code from the popup. */
+function requestCode(oauth2: Oauth2, clientId: string): Promise<{ code: string } | 'cancelled' | 'blocked' | 'failed'> {
   return new Promise((resolve) => {
     const client = oauth2.initCodeClient({
       client_id: clientId,
@@ -75,12 +106,8 @@ function requestCode(oauth2: Oauth2, clientId: string): Promise<{ code: string }
       ux_mode: 'popup',
       include_granted_scopes: true,
       select_account: true,
-      callback: (response) => {
-        if (response.code) resolve({ code: response.code });
-        else resolve(response.error === 'access_denied' ? 'cancelled' : 'failed');
-      },
-      error_callback: (error) =>
-        resolve(error.type === 'popup_closed' || error.type === 'popup_failed_to_open' ? 'cancelled' : 'failed'),
+      callback: (response) => resolve(codeOutcome(response)),
+      error_callback: (error) => resolve(codeOutcome(null, error)),
     });
     client.requestCode();
   });
@@ -92,7 +119,10 @@ export type OneStepResult =
   /** Signed in; Gmail was not connected (unticked, plan limit, or Google needs consent later). */
   | { status: 'signed-in'; reason: string | null }
   | { status: 'cancelled' }
-  | { status: 'error'; message: string };
+  /** Chrome blocked Google's window: the caller falls back to the full-page Google sign-in. */
+  | { status: 'blocked' }
+  /** reason: a short code for the diagnosis log (never a token or a message). */
+  | { status: 'error'; message: string; reason: string };
 
 const FAILED = 'Could not sign in with Google. Try again.';
 
@@ -100,15 +130,20 @@ const FAILED = 'Could not sign in with Google. Try again.';
 type LinkResponse = { status?: string; accountId?: string; reason?: string };
 
 export async function continueWithGoogle(clientId: string): Promise<OneStepResult> {
-  if (!supabase) return { status: 'error', message: 'Trace is not set up in this build.' };
-  const oauth2 = await loadGoogle();
-  if (!oauth2) return { status: 'error', message: 'Google sign-in could not load. Check your connection.' };
+  if (!supabase) return { status: 'error', message: 'Trace is not set up in this build.', reason: 'not_configured' };
+  const client = supabase;
+  const oauth2 = await withTimeout(loadGoogle(), GOOGLE_SCRIPT_MS, 'google_script').catch(() => null);
+  if (!oauth2)
+    return { status: 'error', message: 'Google sign-in could not load. Check your connection.', reason: 'google_script' };
 
   const got = await requestCode(oauth2, clientId);
   if (got === 'cancelled') return { status: 'cancelled' };
-  if (got === 'failed') return { status: 'error', message: FAILED };
+  if (got === 'blocked') return { status: 'blocked' };
+  if (got === 'failed') return { status: 'error', message: FAILED, reason: 'google_code' };
 
   let start: { idToken?: string; handle?: string | null; error?: string };
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), STEP_TIMEOUT_MS);
   try {
     const response = await fetch(`${supabaseUrl}/functions/v1/google-signin`, {
       method: 'POST',
@@ -118,26 +153,39 @@ export async function continueWithGoogle(clientId: string): Promise<OneStepResul
         Authorization: `Bearer ${supabaseAnonKey}`,
       },
       body: JSON.stringify({ code: got.code, redirectUri: 'postmessage' }),
+      signal: abort.signal,
     });
     start = (await response.json()) as typeof start;
-  } catch {
-    return { status: 'error', message: FAILED };
+  } catch (caught) {
+    const timedOut = caught instanceof Error && caught.name === 'AbortError';
+    return { status: 'error', message: FAILED, reason: timedOut ? 'exchange_timeout' : 'exchange_network' };
+  } finally {
+    clearTimeout(timer);
   }
   if (!start.idToken) {
     console.error('[auth] google sign-in failed', start.error ?? 'unknown');
-    return { status: 'error', message: FAILED };
+    return { status: 'error', message: FAILED, reason: `exchange_${typeof start.error === 'string' ? start.error : 'unknown'}` };
   }
 
-  const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: start.idToken });
-  if (error) {
-    console.error('[auth] sign-in with Google ID token failed', error.code ?? error.status ?? 'unknown');
-    return { status: 'error', message: FAILED };
+  const signedIn = await withTimeout(
+    client.auth.signInWithIdToken({ provider: 'google', token: start.idToken }),
+    STEP_TIMEOUT_MS,
+    'id_token',
+  ).catch(() => null);
+  if (!signedIn || signedIn.error) {
+    const code = signedIn?.error ? (signedIn.error.code ?? String(signedIn.error.status ?? 'unknown')) : 'timeout';
+    console.error('[auth] sign-in with Google ID token failed', code);
+    return { status: 'error', message: FAILED, reason: `id_token_${code}` };
   }
   if (!start.handle) return { status: 'signed-in', reason: 'not_granted' };
 
-  const linked = await supabase.functions.invoke('gmail-account', {
-    body: { action: 'link_signin', handle: start.handle },
-  });
+  // Signed in from here on: a Gmail link that fails or is slow never undoes that.
+  const linked = await withTimeout(
+    client.functions.invoke('gmail-account', { body: { action: 'link_signin', handle: start.handle } }),
+    STEP_TIMEOUT_MS,
+    'link_signin',
+  ).catch(() => null);
+  if (!linked) return { status: 'signed-in', reason: 'link_timeout' };
   const result = (linked.data ?? {}) as LinkResponse;
   if (result.status === 'connected' && result.accountId) {
     return { status: 'connected', accountId: result.accountId };

@@ -1,4 +1,4 @@
-import type { User } from '@supabase/supabase-js';
+import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchAccounts,
@@ -31,7 +31,16 @@ import type { Rates } from './shared/lib/money';
 import { withTimeout } from './shared/lib/timeout';
 import type { GmailAccount, SpendingSummary, SyncStatus, TraceUser } from './shared/types';
 import { cleanAddress, signInError, signInWithGoogle, signOut } from './auth';
-import { continueWithGoogle, googleClientId } from './googleSignIn';
+import { continueWithGoogle, googleClientId, preloadGoogle } from './googleSignIn';
+import {
+  addressAfterAuth,
+  callbackErrorCode,
+  flushAuthEvents,
+  followAuth,
+  sessionOutcome,
+  sessionRetryDelay,
+  trackAuth,
+} from './authSession';
 import {
   atInboxLimit,
   connectErrorMessage,
@@ -255,10 +264,21 @@ export function useDashboard(): {
   const inboxRef = useRef<string | null>(null);
   const loadId = useRef(0);
 
+  /** Checks the session again now (Try again, back online); set by the session effect. */
+  const recheckSession = useRef<() => void>(() => undefined);
+
   // Session: read once (this also finishes a Google sign-in returning with ?code=), then follow it.
+  // "Couldn't reach Trace" (an expired session whose renewal failed on the network) is never taken
+  // for signed out: the saved account and its copy stay, and the check is tried again by itself.
   useEffect(() => {
     if (!supabase) return;
+    const client = supabase;
+    let live = true;
+    let answered = false;
+    let attempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const returnedError = signInError(window.location.href);
+    if (returnedError) trackAuth('callback', callbackErrorCode(window.location.href) ?? 'error');
     // Back from Google's Gmail permission page (gmail-oauth-callback added only a status, an inbox
     // id or a reason: never a token).
     const gmail = gmailReturnOf(window.location.href);
@@ -267,36 +287,60 @@ export function useDashboard(): {
     if (gmail) navigate(routeHref({ page: gmail.status === 'connected' ? 'overview' : 'accounts' }), { replace: true });
     watchPageErrors();
     const started = sinceStart();
-    // Never wait forever: renewing an expired session is a network call that can stall.
-    void withTimeout(supabase.auth.getSession(), SESSION_TIMEOUT_MS, 'session').then(async ({ data: s }) => {
+
+    /** Opened from the extension's Open Full Dashboard: the same account as the extension. Asked once per page load. */
+    const askOpen = async (signedInAs: string | null): Promise<void> => {
+      if (gmail || returnedError || !takeOpenAsk()) return;
+      const opened = await signInFromDashboardOpen(signedInAs, () => {
+        // Another account was signed in here: its saved copy goes, and the loading frame shows
+        // (not the sign-in page) until the extension's account is in.
+        clearDashboardCopies();
+        setHandingOff(true);
+      }).catch((caught: unknown) => {
+        trackAuth('open', errorKind(caught));
+        return { status: 'none' } as const;
+      });
+      if (!live) return;
+      // Signed in already: the switch (if any) is over, whatever its result.
+      if (signedInAs) setHandingOff(false);
+      if (opened.status === 'signed-in') navigate(opened.destination, { replace: true });
+      else if (opened.status === 'error') {
+        trackAuth('open', 'failed');
+        setNotice({ tone: 'error', text: opened.message });
+      }
+    };
+
+    /** The first definite answer (signed in or signed out): the one-time work for this page load. */
+    const firstAnswer = async (session: Session | null): Promise<void> => {
+      answered = true;
       timing.current.session = sinceStart() - started;
       setSessionStuck(false);
       setConfirmed(true);
-      if (!s.session) clearDashboardCopies();
-      // Opened from the extension's Open Full Dashboard: sign in as its account before showing the
-      // sign-in page (the loading screen stays meanwhile). Asked once per page load.
-      if (!s.session && !gmail && !returnedError && takeOpenAsk()) {
-        const opened = await signInFromDashboardOpen().catch((caught: unknown) => {
-          console.error('[auth] dashboard open failed', errorKind(caught));
-          return { status: 'none' } as const;
-        });
-        if (opened.status === 'signed-in') {
-          navigate(opened.destination, { replace: true });
-          setHandingOff(false);
-          return; // the auth event sets the user
-        }
-        if (opened.status === 'error') setNotice({ tone: 'error', text: opened.message });
+      if (!session) clearDashboardCopies();
+      else flushAuthEvents();
+      if (session) {
+        // Signed in already: the dashboard shows now; the extension is asked alongside.
+        void askOpen(session.user.id);
+      } else {
+        // Signed out: ask the extension before showing the sign-in page (the loading frame stays).
+        await askOpen(null);
+        if (!live) return;
       }
       setHandingOff(false);
-      setUser(s.session ? toUser(s.session.user) : null);
-      setUserId(s.session?.user.id ?? null);
-      if (gmail?.status === 'connected' && s.session) {
+      if (!session && (await client.auth.getSession().then((r) => !!r.data.session, () => false))) {
+        // The extension's account came in meanwhile: the auth event has set it.
+        return;
+      }
+      if (!live) return;
+      setUser(session ? toUser(session.user) : null);
+      setUserId(session?.user.id ?? null);
+      if (gmail?.status === 'connected' && session) {
         await startScan(gmail.accountId);
         setNotice({ tone: 'info', text: 'Gmail connected. Trace is reading it now; subscriptions appear as they’re confirmed.' });
       } else if (gmail?.status === 'error') {
         console.error('[gmail] connection failed', gmail.reason);
         setNotice({ tone: 'error', text: connectErrorMessage(gmail.reason) });
-      } else if (!gmail && returnedError && !s.session) {
+      } else if (!gmail && returnedError && !session) {
         const reset = parseRoute(legacyAddress(window.location.href) ?? window.location.pathname).page === 'reset-password';
         setNotice({
           tone: 'error',
@@ -309,31 +353,94 @@ export function useDashboard(): {
         const clean = cleanAddress(window.location.href);
         if (clean) window.history.replaceState(null, '', clean);
       }
-    }, (caught: unknown) => {
-      // With a saved account, its copy stays on screen and the data loads report their own errors;
-      // without one, the page says Trace can't be reached instead of staying blank.
-      console.error('[trace] session not read', errorKind(caught));
-      trackLoad('dashboard_error', { step: 'session', error_code: errorKind(caught) });
-      setHandingOff(false);
-      setSessionStuck(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      setSessionStuck(false);
+    };
+
+    const scheduleRetry = () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => void check(), sessionRetryDelay(attempt++));
+    };
+
+    const check = async (): Promise<void> => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      let result: Awaited<ReturnType<typeof client.auth.getSession>>;
+      try {
+        // Never wait forever: renewing an expired session is a network call that can stall.
+        result = await withTimeout(client.auth.getSession(), SESSION_TIMEOUT_MS, 'session');
+      } catch (caught) {
+        if (!live || answered) return;
+        // With a saved account, its copy stays on screen; without one, the page says Trace can't be
+        // reached instead of staying blank. Tried again by itself.
+        if (attempt === 0) {
+          trackLoad('dashboard_error', { step: 'session', error_code: errorKind(caught) });
+          trackAuth('session', 'timeout');
+        }
+        setHandingOff(false);
+        setSessionStuck(true);
+        scheduleRetry();
+        return;
+      }
+      if (!live || answered) return;
+      const outcome = sessionOutcome(result);
+      if (outcome === 'unreachable') {
+        if (attempt === 0) trackAuth('session', 'unreachable');
+        setHandingOff(false);
+        setSessionStuck(true);
+        scheduleRetry();
+        return;
+      }
+      await firstAnswer(result.data.session);
+    };
+    recheckSession.current = () => {
+      if (!answered) {
+        attempt = 0;
+        void check();
+      }
+    };
+    void check();
+
+    const unfollow = followAuth(client, (event: AuthChangeEvent, session: Session | null) => {
+      // The first session check above answers for the page load (INITIAL_SESSION would say "signed
+      // out" while a renewal is only waiting for the network).
+      if (event === 'INITIAL_SESSION') return;
+      if (session) {
+        setSessionStuck(false);
+        if (!answered) {
+          // Renewed by supabase-js once the network came back: the waiting check is no longer needed.
+          void firstAnswer(session);
+          return;
+        }
+      }
       setConfirmed(true);
       setUser(session ? toUser(session.user) : null);
       setUserId(session?.user.id ?? null);
+      if (event === 'SIGNED_IN') flushAuthEvents();
       // Signed out: back to the start address, so the next sign-in lands on Overview, not on the last
       // account's page.
-      if (event === 'SIGNED_OUT' && window.location.pathname !== '/') navigate('/', { replace: true });
+      const next = addressAfterAuth({ confirmed: true, signedIn: !!session, signedOutEvent: event === 'SIGNED_OUT' }, window.location.pathname);
+      if (event === 'SIGNED_OUT' && next) navigate(next, { replace: true });
     });
-    return () => sub.subscription.unsubscribe();
+    const onOnline = () => recheckSession.current();
+    window.addEventListener('online', onOnline);
+    return () => {
+      live = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      window.removeEventListener('online', onOnline);
+      unfollow();
+    };
   }, []);
+
+  // The sign-in page: Google's script loads ahead of the click (a window opened later can be blocked).
+  useEffect(() => {
+    if (user === null) preloadGoogle();
+  }, [user]);
 
   // Signed in (confirmed by the session check, never only by the saved copy): the start address becomes
   // /overview, replacing it in history so Back doesn't return to it. A page opened on purpose
   // (/plans, a subscription) stays where it is.
   useEffect(() => {
-    if (confirmed && user && window.location.pathname === '/') navigate(routeHref({ page: 'overview' }), { replace: true });
+    const next = addressAfterAuth({ confirmed, signedIn: !!user }, window.location.pathname);
+    if (next) navigate(next, { replace: true });
   }, [confirmed, user]);
 
   // The extension's account, asked again whenever this site's sign-in changes or the tab comes back.
@@ -633,29 +740,49 @@ export function useDashboard(): {
       if (busy) return;
       setBusy('sign-in');
       setNotice(null);
+      // On success the browser leaves for Google; it only comes back here on an error.
+      const redirect = () =>
+        signInWithGoogle().then((r) => {
+          if (r) {
+            trackAuth('google', 'redirect_start');
+            setBusy(null);
+            setNotice({ tone: 'error', text: r.error });
+          }
+        });
       // One Google window: sign in and connect the Gmail account signed in with (googleSignIn.ts).
-      if (googleClientId) {
-        void continueWithGoogle(googleClientId).then(async (r) => {
+      if (!googleClientId) {
+        void redirect();
+        return;
+      }
+      void continueWithGoogle(googleClientId)
+        .then((r) => {
+          if (r.status === 'blocked') {
+            // Chrome didn't let Google's window open: the full-page Google sign-in instead.
+            trackAuth('google', 'popup_blocked');
+            return redirect().then(() => 'left' as const);
+          }
           if (r.status === 'connected') {
-            await startScan(r.accountId);
-            await load();
+            // The scan starts in the background; the dashboard loads on the auth event.
+            void startScan(r.accountId).then(() => load(true));
             setNotice({ tone: 'info', text: 'Gmail connected. Scanning now.' });
           } else if (r.status === 'signed-in' && r.reason === 'inbox_limit') {
             setNotice({ tone: 'info', text: connectErrorMessage('inbox_limit') });
+          } else if (r.status === 'signed-in' && r.reason === 'link_timeout') {
+            trackAuth('google', 'link_timeout');
           } else if (r.status === 'error') {
+            trackAuth('google', r.reason);
             setNotice({ tone: 'error', text: r.message });
           }
-          setBusy(null);
+          return 'done' as const;
+        })
+        .catch((caught: unknown) => {
+          trackAuth('google', errorKind(caught));
+          setNotice({ tone: 'error', text: 'Could not sign in with Google. Try again.' });
+          return 'done' as const;
+        })
+        .then((how) => {
+          if (how !== 'left') setBusy(null);
         });
-        return;
-      }
-      // On success the browser leaves for Google; it only comes back here on an error.
-      void signInWithGoogle().then((r) => {
-        if (r) {
-          setBusy(null);
-          setNotice({ tone: 'error', text: r.error });
-        }
-      });
     },
     connectGmail: (options) => {
       if (busy) return;
@@ -696,18 +823,23 @@ export function useDashboard(): {
       if (busy) return;
       setBusy('sign-in');
       setNotice(null);
-      // Signed in as someone else here: leave that account on this site first (this browser only).
-      void (user ? signOut() : Promise.resolve())
-        .then(() => continueFromExtension())
+      // The account on this site is left only once the extension's code proved good (extension.ts).
+      void continueFromExtension()
+        .catch((caught: unknown) => ({ error: 'The Trace extension couldn’t sign you in here. Sign in below instead.', reason: errorKind(caught) }))
         .then((r) => {
           setBusy(null);
-          if (r) setNotice({ tone: 'error', text: r.error });
-          else navigate(routeHref({ page: 'overview' }), { replace: true });
+          if (r) {
+            trackAuth('switch', r.reason);
+            setNotice({ tone: 'error', text: r.error });
+          } else {
+            clearDashboardCopies();
+            navigate(routeHref({ page: 'overview' }), { replace: true });
+          }
         });
     },
     signOut: () => {
       clearDashboardCopies();
-      void signOut();
+      void signOut().catch((caught: unknown) => trackAuth('sign_out', errorKind(caught)));
     },
     reportCancelled: (subscriptionId) => {
       if (busy) return;
@@ -773,8 +905,8 @@ export function useDashboard(): {
         )
         .finally(() => setBusy(null));
     },
-    // A session that couldn't be read is only retried by starting the page again.
-    retry: () => (sessionStuck && !data ? window.location.reload() : void load(true)),
+    // A session that couldn't be read is checked again (the page also does that by itself).
+    retry: () => (sessionStuck ? recheckSession.current() : void load(true)),
     notify: (text) => setNotice({ tone: 'info', text }),
     dismissNotice: () => setNotice(null),
   };

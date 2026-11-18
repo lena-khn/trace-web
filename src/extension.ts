@@ -42,7 +42,9 @@ function runtime(): ChromeRuntime | null {
 
 /** Sends one message; null when there is no extension, it doesn't answer, or it isn't allowed. */
 export type ExtensionMessage =
-  | { type: 'trace:who' | 'trace:handoff' | 'trace:open' }
+  | { type: 'trace:who' | 'trace:handoff' | 'trace:switch' }
+  /** signedInAs: the account this page is already signed in to (the extension then issues no code for it). */
+  | { type: 'trace:open'; signedInAs?: string | null }
   /** Opens the extension's own Cancel window for this subscription; nothing runs until the user starts it there. */
   | { type: 'trace:cancel'; subscriptionId: string };
 
@@ -101,19 +103,59 @@ export function differentAccounts(webEmail: string | null | undefined, ext: Exte
   return !!ext && !!webEmail && webEmail.trim().toLowerCase() !== ext.email.trim().toLowerCase();
 }
 
-/** Signs this site in as the extension's account with a one-time code. */
-export async function continueFromExtension(): Promise<{ error: string } | null> {
-  if (!supabase) return { error: 'Trace is not set up in this build.' };
-  const response = (await askExtension({ type: 'trace:handoff' })) as { tokenHash?: unknown } | null;
-  const tokenHash = typeof response?.tokenHash === 'string' ? response.tokenHash : null;
-  if (!tokenHash) return { error: 'The Trace extension couldn’t sign you in here. Sign in below instead.' };
-  // Supabase's email login token (generated as a magic link; nothing was emailed).
-  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
-  if (error) {
-    console.error('[auth] extension sign-in failed', error.code ?? error.status ?? 'unknown');
-    return { error: 'That sign-in didn’t work. Sign in below instead.' };
+/**
+ * "Continue as …" / "Switch to …": signs this site in as the extension's account. Extension 0.5.5 and
+ * later hand over the same 60-second, single-use, origin-bound code as Open Full Dashboard
+ * (trace:switch), redeemed here. Older extensions only know trace:handoff (a one-time login token):
+ * still accepted so they keep working.
+ */
+export type SwitchDeps = {
+  askSwitch: () => Promise<unknown>;
+  askLegacy: () => Promise<unknown>;
+  redeem: OpenDeps['redeem'];
+  verify: OpenDeps['verify'];
+  signOut: () => Promise<void>;
+};
+
+export const SWITCH_FAILED = 'The Trace extension couldn’t sign you in here. Sign in below instead.';
+export const SWITCH_REJECTED = 'That sign-in didn’t work. Sign in below instead.';
+
+export async function switchFromExtension(deps: SwitchDeps): Promise<{ error: string; reason: string } | null> {
+  const r = (await deps.askSwitch()) as { code?: unknown; userId?: unknown; signedIn?: unknown; error?: unknown } | null;
+  if (r && typeof r.code === 'string' && typeof r.userId === 'string') {
+    const redeemed = await deps.redeem(r.code);
+    if (!redeemed || typeof redeemed.tokenHash !== 'string' || redeemed.userId !== r.userId)
+      return { error: SWITCH_REJECTED, reason: typeof redeemed?.error === 'string' ? redeemed.error : 'redeem_failed' };
+    // Leave the account on this site only once the new one is certain.
+    await deps.signOut();
+    const verified = await deps.verify(redeemed.tokenHash);
+    if (verified.error) return { error: SWITCH_REJECTED, reason: 'verify_failed' };
+    if (verified.userId !== r.userId) {
+      await deps.signOut();
+      return { error: SWITCH_REJECTED, reason: 'wrong_account' };
+    }
+    return null;
   }
-  return null;
+  if (r && r.signedIn === false) return { error: SWITCH_FAILED, reason: 'extension_signed_out' };
+  if (r && r.error) return { error: SWITCH_FAILED, reason: 'code_not_issued' };
+  // No answer to trace:switch: an extension older than 0.5.5.
+  const legacy = (await deps.askLegacy()) as { tokenHash?: unknown } | null;
+  const tokenHash = typeof legacy?.tokenHash === 'string' ? legacy.tokenHash : null;
+  if (!tokenHash) return { error: SWITCH_FAILED, reason: 'no_answer' };
+  await deps.signOut();
+  const verified = await deps.verify(tokenHash);
+  return verified.error ? { error: SWITCH_REJECTED, reason: 'verify_failed' } : null;
+}
+
+/** The real calls behind switchFromExtension. */
+export async function continueFromExtension(): Promise<{ error: string; reason: string } | null> {
+  const client = supabase;
+  if (!client) return { error: 'Trace is not set up in this build.', reason: 'not_configured' };
+  return switchFromExtension({
+    askSwitch: () => askExtension({ type: 'trace:switch' }),
+    askLegacy: () => askExtension({ type: 'trace:handoff' }),
+    ...realCalls(client),
+  });
 }
 
 /** "Cancel automatically": asks the extension to open its Cancel window. False when it didn't. */
@@ -154,18 +196,40 @@ export type OpenDeps = {
   signOut: () => Promise<void>;
 };
 
-export async function openFromExtension(deps: OpenDeps): Promise<OpenResult> {
-  const r = (await deps.ask()) as { pending?: unknown; signedIn?: unknown; error?: unknown; code?: unknown; userId?: unknown } | null;
+/**
+ * signedInAs: the account this page already has (null when signed out). The same account: nothing to
+ * do. Another account: it is left only after the extension's code proved good (onSwitch first, so
+ * the page shows its loading frame instead of the sign-in page in between).
+ */
+export async function openFromExtension(
+  deps: OpenDeps,
+  signedInAs: string | null = null,
+  onSwitch: () => void = () => undefined,
+): Promise<OpenResult> {
+  const r = (await deps.ask()) as
+    | { pending?: unknown; signedIn?: unknown; error?: unknown; code?: unknown; userId?: unknown; same?: unknown }
+    | null;
   if (!r || r.pending !== true) return { status: 'none' };
-  if (r.signedIn === false) return { status: 'error', message: OPEN_MESSAGES.signedOut };
-  if (r.error === 'account_changed') return { status: 'error', message: OPEN_MESSAGES.accountChanged };
-  if (typeof r.code !== 'string' || typeof r.userId !== 'string') return { status: 'error', message: OPEN_MESSAGES.failed };
+  if (signedInAs) {
+    // Already signed in: only a different extension account is worth acting on; any problem keeps
+    // this page as it is (no message over a working dashboard).
+    if (r.same === true || r.userId === signedInAs) return { status: 'none' };
+    if (typeof r.code !== 'string' || typeof r.userId !== 'string') return { status: 'none' };
+  } else {
+    if (r.signedIn === false) return { status: 'error', message: OPEN_MESSAGES.signedOut };
+    if (r.error === 'account_changed') return { status: 'error', message: OPEN_MESSAGES.accountChanged };
+    if (typeof r.code !== 'string' || typeof r.userId !== 'string') return { status: 'error', message: OPEN_MESSAGES.failed };
+  }
   const redeemed = await deps.redeem(r.code);
   if (!redeemed || typeof redeemed.tokenHash !== 'string') {
     return { status: 'error', message: redeemed?.error === 'invalid_code' ? OPEN_MESSAGES.expired : OPEN_MESSAGES.failed };
   }
   // The code must be for the account the extension said it was for.
   if (redeemed.userId !== r.userId) return { status: 'error', message: OPEN_MESSAGES.failed };
+  if (signedInAs) {
+    onSwitch();
+    await deps.signOut();
+  }
   const verified = await deps.verify(redeemed.tokenHash);
   if (verified.error) return { status: 'error', message: OPEN_MESSAGES.expired };
   if (verified.userId !== r.userId) {
@@ -176,12 +240,11 @@ export async function openFromExtension(deps: OpenDeps): Promise<OpenResult> {
   return { status: 'signed-in', destination: safeDestination((redeemed as { destination?: unknown }).destination) };
 }
 
-/** The real calls behind openFromExtension. */
-export async function signInFromDashboardOpen(): Promise<OpenResult> {
-  const client = supabase;
-  if (!client || extensionIds.length === 0 || !runtime()) return { status: 'none' };
-  return openFromExtension({
-    ask: () => askExtension({ type: 'trace:open' }),
+type Client = NonNullable<typeof supabase>;
+
+/** Redeeming a code (web-handoff, from this origin), turning a login token into this site's session, signing out here. */
+function realCalls(client: Client): Pick<OpenDeps, 'redeem' | 'verify' | 'signOut'> {
+  return {
     redeem: async (code) => {
       const { data, error } = await client.functions.invoke<{ tokenHash?: string; userId?: string; destination?: string }>(
         'web-handoff',
@@ -191,18 +254,32 @@ export async function signInFromDashboardOpen(): Promise<OpenResult> {
       // A used or expired code is a 410 with { error: 'invalid_code' }.
       const context = (error as { context?: Response }).context;
       const body = context && typeof context.json === 'function' ? await context.json().catch(() => null) : null;
-      console.error('[auth] dashboard code not redeemed', context?.status ?? 'network');
+      console.error('[auth] sign-in code not redeemed', context?.status ?? 'network');
       return { error: (body as { error?: unknown } | null)?.error ?? 'failed' };
     },
     verify: async (tokenHash) => {
       const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
-      if (error) console.error('[auth] dashboard sign-in failed', error.code ?? error.status ?? 'unknown');
+      if (error) console.error('[auth] code sign-in failed', error.code ?? error.status ?? 'unknown');
       return { userId: data.user?.id ?? null, error: !!error };
     },
     signOut: async () => {
       await client.auth.signOut({ scope: 'local' });
     },
-  });
+  };
+}
+
+/** The real calls behind openFromExtension. */
+export async function signInFromDashboardOpen(
+  signedInAs: string | null = null,
+  onSwitch?: () => void,
+): Promise<OpenResult> {
+  const client = supabase;
+  if (!client || extensionIds.length === 0 || !runtime()) return { status: 'none' };
+  return openFromExtension(
+    { ask: () => askExtension({ type: 'trace:open', signedInAs }), ...realCalls(client) },
+    signedInAs,
+    onSwitch,
+  );
 }
 
 /** Whether this page might have been opened by the extension (worth asking before showing sign-in). */
