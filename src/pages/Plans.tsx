@@ -15,6 +15,7 @@ import {
 } from '../plans';
 import type { DashState } from '../useDashboard';
 import { sourceOf, trackFreemium } from '../freemium';
+import { ALERT_COPY, alertFeatureOf } from '../featureAlerts';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 type Period = 'monthly' | 'yearly';
@@ -58,10 +59,13 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
   const buyable = canBuy(chosen?.providerPriceId, onPaid);
 
   // Where the visit came from (?source= on an upgrade link): recorded once, no merchant data.
+  // From a Premium feature alert: that feature is explained above the plans.
+  const [alertFeature] = useState(() => alertFeatureOf(window.location.search));
   useEffect(() => {
     const source = sourceOf(window.location.search);
     if (source) trackFreemium('plans_opened', source);
-  }, []);
+    else if (alertFeature) trackFreemium('plans_opened', `alert_${alertFeature}`);
+  }, [alertFeature]);
 
   // Paddle takes the payment; Trace switches the plan only when Paddle's signed webhook arrives, so
   // after a completed checkout the plan is re-read a few times until it shows Paid.
@@ -125,6 +129,19 @@ export function Plans({ state, onPurchased }: { state: Ready; onPurchased?: () =
         <div className="web-pricing__banner">
           <Icon name={onPaid ? 'check' : 'tag'} size={18} />
           <span>{banner}</span>
+        </div>
+      )}
+
+      {alertFeature && !onPaid && (
+        <div className="web-pricing__feature" role="note">
+          <span className="feature-alert__icon" aria-hidden="true">
+            <Icon name={ALERT_COPY[alertFeature].icon} size={16} />
+          </span>
+          <span className="web-pricing__feature-text">
+            <span className="feature-alert__badge">Included in Pro</span>
+            <span className="feature-alert__title">{ALERT_COPY[alertFeature].title}</span>
+            <span className="feature-alert__body">{ALERT_COPY[alertFeature].body}</span>
+          </span>
         </div>
       )}
 

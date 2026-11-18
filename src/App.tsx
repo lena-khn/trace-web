@@ -24,6 +24,7 @@ import { CONSENT_NEEDED, ConsentBox, LegalLinks } from './LegalLinks';
 import { AddToChrome } from './AddToChrome';
 import { PART_LABELS, useDashboard, type DashActions, type DashState } from './useDashboard';
 import { ProPrompts } from './ProPrompt';
+import { FeatureAlerts } from './FeatureAlert';
 import { ReviewProvider } from './review-context';
 import { Dialog } from './Dialog';
 
@@ -327,6 +328,7 @@ export function Shell({
   const inMore = !PAGES.some((p) => p.tab && isOn(p.route, route));
   return (
     <ProPrompts state={state} route={route} busy={busy} onRefresh={actions.retry}>
+    <FeatureAlerts state={state} route={route} busy={busy}>
     <ReviewProvider
       rates={data.rates}
       onSaved={(text) => {
@@ -421,6 +423,7 @@ export function Shell({
       )}
     </div>
     </ReviewProvider>
+    </FeatureAlerts>
     </ProPrompts>
   );
 }

@@ -13,6 +13,7 @@ import {
   searchCurrencies,
 } from '../currency';
 import type { DashActions, DashState } from '../useDashboard';
+import { useFeatureAlertSetting } from '../FeatureAlert';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -33,6 +34,7 @@ export function Settings({
   const [picking, setPicking] = useState(false);
   const current = data.currency;
   const saving = busy === 'currency';
+  const tips = useFeatureAlertSetting();
 
   return (
     <>
@@ -61,6 +63,31 @@ export function Settings({
           )}
         </div>
       </section>
+
+      {tips.enabled != null && (
+        <section className="section" aria-labelledby="tips-title">
+          <h2 className="section__title" id="tips-title">
+            <Icon name="bell" size={18} /> Pro feature tips
+          </h2>
+          <label className="web-currency-now web-tips glass rise">
+            <span className="card__text">
+              <span className="card__title">Show occasional Pro feature tips</span>
+              <span className="card__per">
+                A short note now and then about a Pro feature, here and in the Trace extension.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="switch"
+              checked={tips.enabled}
+              aria-checked={tips.enabled}
+              disabled={tips.saving}
+              onChange={() => tips.setEnabled(!tips.enabled)}
+            />
+          </label>
+        </section>
+      )}
 
       <section className="section" aria-labelledby="legal-title">
         <h2 className="section__title" id="legal-title">

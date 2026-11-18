@@ -27,6 +27,10 @@
   --web-detail-name-min: 140px;
   /* Room kept under the page while the floating notice is open. */
   --web-notice-space: 120px;
+  /* Premium feature alert: width, the room kept under the page while it shows, its layer. */
+  --feature-alert-width: 360px;
+  --feature-alert-space: 200px;
+  --feature-alert-z: 9;
   /* Free plan gate. */
   --free-gate-blur: 3px;
   --free-gate-amount: 72px;
@@ -2662,6 +2666,182 @@ a.tag {
 @media (prefers-reduced-motion: reduce) {
   .web-skeleton__bar,
   .web-skeleton__dot {
+    animation: none;
+  }
+}
+
+/* ---------- Premium feature alert (Free only): a small note at the bottom of the page column ---------- */
+
+.feature-alert {
+  position: fixed;
+  z-index: var(--feature-alert-z);
+  left: calc(var(--web-side) + var(--web-pad));
+  bottom: var(--web-pad);
+  width: min(var(--feature-alert-width), calc(100vw - var(--web-side) - var(--web-pad) * 2));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-m);
+  padding: var(--gap-m) var(--gap-m) var(--gap-m) var(--gap-l);
+  border-radius: var(--radius-bar);
+  /* Solid, like the floating notice: the page never shows through it. */
+  background: var(--web-dialog-solid);
+  border: 1px solid var(--glass-border-strong);
+  box-shadow: 0 10px 30px var(--shadow);
+  animation: feature-alert-in var(--duration-in) var(--ease-out);
+}
+
+@keyframes feature-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+/* While it shows, the page ends higher, so nothing stays hidden under it. */
+body:has(.feature-alert) .web-body {
+  padding-bottom: var(--feature-alert-space);
+}
+
+/* The floating notice is centred at the bottom: the alert moves above it. */
+body:has(.web__notice .notice) .feature-alert {
+  bottom: calc(var(--web-notice-space) + var(--gap-m));
+}
+
+.feature-alert__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--chip-height);
+  height: var(--chip-height);
+  margin-top: var(--gap-xs);
+  border-radius: var(--radius-pill);
+  color: var(--red);
+  background: var(--red-soft);
+  border: 1px solid var(--red-border);
+}
+
+.feature-alert__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-xs);
+}
+
+.feature-alert__badge {
+  display: inline-flex;
+  align-items: center;
+  height: var(--tag-height);
+  padding: 0 var(--gap-s);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--red);
+  background: var(--red-soft);
+  border: 1px solid var(--red-border);
+}
+
+.feature-alert__title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.feature-alert__body {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.feature-alert__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  margin-top: var(--gap-xs);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.feature-alert__link:hover,
+.feature-alert__link:focus-visible {
+  color: var(--red);
+}
+
+.feature-alert__close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--button-small);
+  height: var(--button-small);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.feature-alert__close:hover,
+.feature-alert__close:focus-visible {
+  color: var(--text);
+  background: var(--glass-strong);
+}
+
+/* Plans, opened from an alert: the feature it was about, above the plans. */
+.web-pricing__feature {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-m);
+  padding: var(--gap-m) var(--gap-l);
+  border-radius: var(--radius-bar);
+  background: var(--glass);
+  border: 1px solid var(--red-border);
+}
+
+.web-pricing__feature-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+
+/* Settings: the switch sits at the end of its row. */
+.web-tips {
+  max-width: var(--web-inbox-min);
+  cursor: pointer;
+}
+
+.web-tips .card__text {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 1279px) {
+  .feature-alert {
+    left: calc(var(--web-side-icons) + var(--web-pad));
+    width: min(var(--feature-alert-width), calc(100vw - var(--web-side-icons) - var(--web-pad) * 2));
+  }
+}
+
+@media (max-width: 899px) {
+  .feature-alert {
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    bottom: calc(var(--web-tabs-height) + env(safe-area-inset-bottom, 0px) + var(--gap-m));
+  }
+
+  body:has(.web__notice .notice) .feature-alert {
+    bottom: calc(var(--web-tabs-height) + env(safe-area-inset-bottom, 0px) + var(--web-notice-space));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature-alert {
     animation: none;
   }
 }

@@ -7,6 +7,8 @@ import { mount } from './shared/components/mount';
 import type { ViewState } from './shared/types';
 import './web.css';
 import { LoadingShell, Shell } from './App';
+import { FeatureAlertCard } from './FeatureAlert';
+import { isAlertFeature } from './featureAlerts';
 import { useRoute } from './route';
 import type { DashState } from './useDashboard';
 import { CancelSourceContext, type CancelSource } from './CancelPanel';
@@ -249,6 +251,13 @@ function Preview() {
         extension={new URLSearchParams(window.location.search).get('ext') === 'other' ? { email: 'other.account@gmail.com' } : null}
       />
       </CancelSourceContext.Provider>
+      {(() => {
+        // ?alert=<feature> previews a Premium feature alert (the server decides when real ones show).
+        const f = new URLSearchParams(window.location.search).get('alert');
+        return isAlertFeature(f) ? (
+          <FeatureAlertCard alert={{ id: 'preview', feature: f }} onClose={noop} onUpgrade={noop} />
+        ) : null;
+      })()}
     </>
   );
 }
