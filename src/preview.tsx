@@ -15,11 +15,16 @@ import { CancelSourceContext, type CancelSource } from './CancelPanel';
 import { toCancelPlan, type Attempt } from './cancelPlan';
 import { useState } from 'react';
 import { DEFAULT_CURRENCY, savingsIn, spendingIn } from './currency';
+import { toDiscovery } from './discovery';
 
 const readies = (Object.values(sampleStates) as ViewState[]).filter(
   (s): s is Extract<ViewState, { kind: 'ready' }> => s.kind === 'ready',
 );
 const base = readies.reduce((a, b) => ((b.trials?.length ?? 0) + (b.savings ? 1 : 0) > (a.trials?.length ?? 0) + (a.savings ? 1 : 0) ? b : a));
+
+function isoDaysAgo(n: number): string {
+  return daysAgo(n).toISOString().slice(0, 10);
+}
 
 function daysAgo(n: number): Date {
   const d = new Date();
@@ -161,6 +166,34 @@ const state: Extract<DashState, { kind: 'ready' }> = {
       endingThisWeek: 1,
       activeCount: sampleTrials.length,
     },
+    // SAMPLE discovery figures (the real ones come from get_discovery_summary). ?moment=1 opens the
+    // one-time summary; ?plan=free shows Free's yearly list (one row, the rest a count and a total).
+    discovery: toDiscovery({
+      tier: free ? 'free' : 'paid',
+      currency: base.spending?.monthly.currency ?? DEFAULT_CURRENCY,
+      today: todayIso,
+      ready: true,
+      show_moment: new URLSearchParams(window.location.search).get('moment') === '1',
+      monthly: { count: 7, amount: 86, unconverted: 0 },
+      yearly: { count: 3, amount: 420, monthly_equivalent: 35, unconverted: 0 },
+      other: { count: 0, monthly_amount: 0 },
+      total: { count: 10, monthly: 121, annual: 1452, unconverted: 0 },
+      upcoming_yearly: { window_days: 60, count: 1, amount: 79 },
+      renewing_soon: { window_days: 30, count: 4 },
+      needs_review: 2,
+      forgotten_yearly: {
+        rows: [
+          { id: 'y1', name: stress ? LONG : 'Pixelgrove Pro', logo_url: null, price: 79, currency: 'USD', converted: 79, last_payment: isoDaysAgo(350), next_renewal: isoDaysAgo(-15), basis: 'estimated', days_until: 15, status: 'active' },
+          ...(free ? [] : [
+            { id: 'y2', name: 'NameWharf Privacy Plus', logo_url: null, price: 14.99, currency: 'USD', converted: 14.99, last_payment: isoDaysAgo(300), next_renewal: isoDaysAgo(-65), basis: 'stated', days_until: 65, status: 'active' },
+            { id: 'y3', name: 'Kartograf Pro', logo_url: null, price: 48, currency: 'EUR', converted: 53.33, last_payment: isoDaysAgo(210), next_renewal: isoDaysAgo(-155), basis: 'estimated', days_until: 155, status: 'active' },
+          ]),
+        ],
+        total_count: 3,
+        hidden_count: free ? 2 : 0,
+        hidden_amount: free ? 341 : null,
+      },
+    }),
     at: new Date().toISOString(),
   },
 };

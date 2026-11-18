@@ -206,6 +206,7 @@ function TableRow({
           <>
             <span className="web-table__value">{longDate(sub.nextRenewal)}</span>
             <span className={`card__per ${days != null && days >= 0 && days <= 3 ? 'web-soon' : ''}`}>
+              {sub.renewalBasis === 'estimated' && <EstimatedTag />}
               {days != null && days < 0 ? `Was due ${daysText(days)}` : daysText(days ?? 0)}
             </span>
           </>
@@ -318,5 +319,17 @@ export function WebInboxFilter({
         ))}
       </select>
     </>
+  );
+}
+
+/**
+ * Marks a renewal date that no email states: a year after the last paid yearly charge
+ * (20261119120000). Every estimated date on the page carries it.
+ */
+export function EstimatedTag() {
+  return (
+    <span className="web-estimated" title="Estimated: a year after the last yearly payment. The emails don't state the date.">
+      Estimated
+    </span>
   );
 }

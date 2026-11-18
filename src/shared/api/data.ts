@@ -155,6 +155,8 @@ type SubscriptionRow = {
   period: 'weekly' | 'monthly' | 'quarterly' | 'yearly' | null;
   status: 'active' | 'pending' | 'past_due' | 'paused' | 'cancelling' | 'cancelled' | 'unknown';
   next_renewal: string | null;
+  /** 20261119120000; absent on an older backend. */
+  next_renewal_basis?: 'stated' | 'estimated' | 'user' | null;
   source: 'scan' | 'manual';
   cancel_expected_by?: string | null;
   confidence_level?: 'high' | 'medium' | 'low' | null;
@@ -219,6 +221,7 @@ export function toSubscription(row: SubscriptionRow): Subscription {
     amountText: row.amount_text ?? null,
     interval: row.period ? (intervals[row.period] ?? null) : null,
     nextRenewal: row.next_renewal,
+    renewalBasis: row.next_renewal ? (row.next_renewal_basis ?? null) : null,
     account: row.account_email ?? '',
     manual: row.source === 'manual',
     lifecycle: row.status,

@@ -12,7 +12,7 @@ import { formatShortDate, localToday } from '../shared/lib/date';
 import { convert, formatMoney } from '../shared/lib/money';
 import { RatesNote, SavingsPanel } from '../shared/components/Savings';
 import type { ReactNode } from 'react';
-import { PageHead, ProviderLogo, RailBox, SubscriptionTable, Tile, WebInboxFilter } from '../components';
+import { EstimatedTag, PageHead, ProviderLogo, RailBox, SubscriptionTable, Tile, WebInboxFilter } from '../components';
 import { openSubscription, planLine } from '../format';
 import { daysText, daysUntil } from '../data';
 import { monthlyIn, sortSubs, subsIn } from '../list';
@@ -24,6 +24,7 @@ import type { DashActions, DashState } from '../useDashboard';
 import { FreeSummary, atRisk } from '../FreemiumGate';
 import { plansHref, trackFreemium } from '../freemium';
 import { chargeFlagText, chargeFlags } from '../payments';
+import { DiscoveryFigures, DiscoveryMomentHost, ForgottenYearly } from '../DiscoveryView';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
 
@@ -207,6 +208,12 @@ export function Overview({
         />
       )}
 
+      {/* Every inbox only: the server's summary covers all connected inboxes. */}
+      {data.discovery && inbox == null && data.discovery.total.count > 0 && (
+        <DiscoveryFigures d={data.discovery} display={display} rates={data.rates} />
+      )}
+      {inbox == null && <DiscoveryMomentHost d={data.discovery} display={display} rates={data.rates} />}
+
       <section className="section">
         <div className="web-section-head">
           <h2 className="section__title">
@@ -254,6 +261,7 @@ export function Overview({
                   <span className="web-charge__right">
                     <span className="web-table__value">{amountLines(s, display, data.rates).main}</span>
                     <span className="card__per">
+                      {s.renewalBasis === 'estimated' && <EstimatedTag />}
                       {formatShortDate(s.nextRenewal!)} · {daysText(daysUntil(s.nextRenewal!, today))}
                     </span>
                   </span>
@@ -282,6 +290,8 @@ export function Overview({
           <SubscriptionTable subs={active.slice(0, TABLE_ROWS)} data={data} />
         )}
       </section>
+
+      {data.discovery && inbox == null && <ForgottenYearly d={data.discovery} display={display} rates={data.rates} />}
 
       {unconfirmed > 0 && (
         <section className="section" id="to-review">

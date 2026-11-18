@@ -20,6 +20,7 @@ import {
   type PromptKind,
 } from './pro';
 import { navigate, routeHref, type Route } from './route';
+import { momentPending } from './discovery';
 import type { DashState } from './useDashboard';
 
 type Ready = Extract<DashState, { kind: 'ready' }>;
@@ -85,7 +86,8 @@ export function ProPrompts({
     busy: busy != null,
     scanning,
     hasInbox: state.data.accounts.some((a) => a.status === 'connected'),
-    otherPopup: open != null || checkoutInFlight,
+    // The one-time discovery summary goes first; the daily prompt waits for another visit.
+    otherPopup: open != null || checkoutInFlight || momentPending(state.data.discovery),
     hidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
   };
   const ready = canAskDaily(context) && !askedThisSession(userKey);

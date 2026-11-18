@@ -48,8 +48,14 @@ export type Subscription = {
   amountText: string | null;
   /** Null when no email states the billing period (scan rows only): "Period unknown" in the app. */
   interval: BillingInterval | null;
-  /** ISO date, only when known. Never estimated. */
+  /**
+   * ISO date, only when known. An email states it, the user entered it, or (yearly plans only,
+   * 20261119120000) it is a year after the last paid yearly charge: then renewalBasis is
+   * 'estimated' and the page always says so.
+   */
   nextRenewal: string | null;
+  /** Where nextRenewal comes from; null on an older backend (read as stated). */
+  renewalBasis?: 'stated' | 'estimated' | 'user' | null;
   account: string;
   /** Inboxes that found it (get_subscription_sources); empty for one the user added. */
   accountIds?: string[];

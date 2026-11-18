@@ -2864,3 +2864,117 @@ body:has(.web__notice .notice) .feature-alert {
     animation: none;
   }
 }
+
+/* ---------- Subscription discovery (2026-11-19): estimated dates, yearly plans, one-time summary ---------- */
+
+/* A renewal date no email states (a year after the last yearly payment). */
+.web-estimated {
+  display: inline-flex;
+  align-items: center;
+  height: var(--tag-height);
+  padding: 0 var(--gap-s);
+  margin-right: var(--gap-xs);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border-strong);
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.yearly-list {
+  list-style: none;
+  margin: var(--gap-m) 0 0;
+  padding: 0;
+  border-radius: var(--radius-bar);
+  overflow: clip;
+}
+
+.yearly-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-m) var(--gap-l);
+  border-bottom: 1px solid var(--divider);
+}
+
+.yearly-item:last-child {
+  border-bottom: 0;
+}
+
+.yearly-item__main {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  min-width: 0;
+}
+
+.yearly-item__price,
+.yearly-item__date {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  min-width: 0;
+}
+
+.yearly-item__price {
+  align-items: flex-end;
+  text-align: right;
+}
+
+/* Phones: the plan on top, price and date side by side underneath. */
+@media (max-width: 599px) {
+  .yearly-item {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .yearly-item__main {
+    grid-column: 1 / -1;
+  }
+
+  .yearly-item__price {
+    order: 2;
+  }
+}
+
+.moment__facts,
+.moment__perks {
+  list-style: none;
+  margin: 0 0 var(--gap-m);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+}
+
+.moment__facts li {
+  font-size: var(--fs-title);
+  color: var(--text-2);
+}
+
+.moment__facts strong {
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.moment__perks li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-s);
+  font-size: var(--fs-body);
+}
+
+.moment__perks li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--red);
+}
+
+.moment__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--gap-s);
+}

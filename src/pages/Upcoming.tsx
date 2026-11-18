@@ -37,7 +37,7 @@ export function Upcoming({ state, actions }: { state: Ready; actions: DashAction
 
   return (
     <>
-      <PageHead title="Upcoming charges" subtitle="Verified subscriptions with a known next charge.">
+      <PageHead title="Upcoming charges" subtitle="Verified subscriptions with a known next charge. Estimated yearly dates are marked.">
         <WebInboxFilter accounts={data.accounts} selected={state.selectedInbox} onSelect={actions.selectInbox} />
       </PageHead>
       {dated.length === 0 && !(gate && gate.hiddenCount > 0) && <p className="body">No upcoming charges with a known date.</p>}

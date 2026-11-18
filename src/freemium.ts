@@ -113,7 +113,7 @@ export async function fetchTrialsGate(): Promise<{ gate: TrialsGate; trials: Tri
 }
 
 /** Where an upgrade started, recorded with the Plans visit (no merchant data). */
-export type UpgradeSource = 'upcoming_charges' | 'free_trials' | 'alerts' | 'summary';
+export type UpgradeSource = 'upcoming_charges' | 'free_trials' | 'alerts' | 'summary' | 'discovery' | 'yearly_renewals';
 
 export function plansHref(source: UpgradeSource): string {
   return `/plans?source=${source}`;
@@ -164,5 +164,7 @@ export function onceThisSession(key: string): boolean {
 /** The Plans page's ?source=, when it is one of ours. */
 export function sourceOf(search: string): UpgradeSource | null {
   const s = new URLSearchParams(search).get('source');
-  return s === 'upcoming_charges' || s === 'free_trials' || s === 'alerts' || s === 'summary' ? s : null;
+  return s === 'upcoming_charges' || s === 'free_trials' || s === 'alerts' || s === 'summary' || s === 'discovery' || s === 'yearly_renewals'
+    ? s
+    : null;
 }

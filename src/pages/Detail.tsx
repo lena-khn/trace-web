@@ -101,7 +101,14 @@ export function Detail({
     ]);
   rows.push(
     ['Billing period', sub.interval ? `Billed ${intervalLong(sub.interval)}` : 'Not stated in the emails'],
-    ['Next billing date', sub.nextRenewal ? longDate(sub.nextRenewal) : 'Not known yet'],
+    [
+      'Next billing date',
+      sub.nextRenewal
+        ? sub.renewalBasis === 'estimated'
+          ? `${longDate(sub.nextRenewal)} · estimated (a year after the last yearly payment; the emails don’t state the date)`
+          : longDate(sub.nextRenewal)
+        : 'Not known yet',
+    ],
     ['Status', stoppedReason(sub) ? STOPPED_TEXT[stoppedReason(sub)!] : sub.lifecycle ? LIFECYCLE[sub.lifecycle] : 'Not known'],
     ['Verification', why ? `${verification} · ${why}` : verification],
     [

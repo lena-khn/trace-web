@@ -62,6 +62,7 @@ import {
   type ExtensionUser,
 } from './extension';
 import { supabase } from './supabase';
+import { fetchDiscovery, type Discovery } from './discovery';
 import { legacyAddress, navigate, parseRoute, routeHref } from './route';
 import { clearDashboardCopies, readDashboardCopy, savedSessionUser, writeDashboardCopy } from './loadCache';
 import { errorKind, requestId, sinceStart, trackLoad, watchPageErrors } from './loadTiming';
@@ -117,6 +118,7 @@ export const PART_LABELS: Record<string, string> = {
   activity: 'payment activity',
   bank_charges: 'bank charges',
   upcoming: 'upcoming charges',
+  discovery: 'monthly and yearly summary',
   currency: 'display currency',
   inboxes: 'inbox names',
 };
@@ -157,6 +159,8 @@ export type Dashboard = {
   upcomingGate: UpcomingGate | null;
   /** The same for free trials. */
   trialsGate: TrialsGate | null;
+  /** Monthly and yearly figures and the yearly list (get_discovery_summary); null before that update. */
+  discovery?: Discovery | null;
   /** Parts that didn't load this time (keys of PART_LABELS); the rest of the page still shows. */
   failed?: string[];
   at: string;
@@ -506,6 +510,7 @@ export function useDashboard(): {
           bankCharges,
           upcomingGate,
           trialsGated,
+          discovery,
         ] = await withTimeout(
           Promise.all([
             part('currency', fetchDisplayCurrency(), null),
@@ -532,6 +537,7 @@ export function useDashboard(): {
             part('bank_charges', fetchBankCharges(), previous?.bankCharges ?? null),
             part('upcoming', fetchUpcomingGate(), previous?.upcomingGate ?? null),
             withTimeout(trialsLoad, PART_TIMEOUT_MS, 'trials').catch(() => null),
+            part('discovery', fetchDiscovery(), previous?.discovery ?? null),
           ]),
           LOAD_LIMIT_MS,
           'load',
@@ -568,6 +574,7 @@ export function useDashboard(): {
           bankCharges,
           upcomingGate,
           trialsGate: trialsGated?.gate ?? previous?.trialsGate ?? null,
+          discovery,
           failed: [...new Set(failedParts)],
           at: new Date().toISOString(),
         };
@@ -585,7 +592,9 @@ export function useDashboard(): {
         setData((d) => (d ? { ...d, activity, activityLoading: false, failed: failedNow } : full));
         // Kept for the next visit: every inbox only, and only when every part loaded.
         const uid = (await supabase?.auth.getSession())?.data.session?.user.id;
-        if (uid && inbox == null && failedParts.length === 0) writeDashboardCopy(uid, full);
+        // A saved copy never opens the one-time summary again: only a fresh answer from the server does.
+        if (uid && inbox == null && failedParts.length === 0)
+          writeDashboardCopy(uid, full.discovery ? { ...full, discovery: { ...full.discovery, showMoment: false } } : full);
         const ms = sinceStart() - started;
         console.info(`[trace] ${rid} load ${ms}ms`, failedParts.length ? `failed: ${failedParts.join(',')}` : 'ok');
         if (!timing.current.sent) {

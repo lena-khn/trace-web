@@ -416,11 +416,12 @@ export function SubscriptionRow({
   rates?: Rates | null;
 }) {
   const r = rise(index);
+  const estimated = sub.renewalBasis === 'estimated' ? ' (estimated)' : '';
   const when = !sub.nextRenewal
     ? 'No renewal date yet'
     : sub.nextRenewal >= localToday()
-      ? `Renews ${formatShortDate(sub.nextRenewal)}`
-      : `Was due ${formatShortDate(sub.nextRenewal)}`;
+      ? `Renews ${formatShortDate(sub.nextRenewal)}${estimated}`
+      : `Was due ${formatShortDate(sub.nextRenewal)}${estimated}`;
   const money = amountLines(sub, displayCurrency, rates);
   const renewal = AUTO_RENEWAL[sub.autoRenewal.status];
   const checked = sub.autoRenewal.verifiedAt
