@@ -88,7 +88,9 @@ vi.mock('../src/loadTiming', async (original) => ({
   watchPageErrors: () => undefined,
 }));
 
-const { useDashboard, SESSION_TIMEOUT_MS, PART_TIMEOUT_MS } = await import('../src/useDashboard');
+const { useDashboard, SESSION_TIMEOUT_MS, PART_TIMEOUT_MS, ESSENTIAL_RETRY_MS, ESSENTIAL_TIMEOUT_MS } = await import(
+  '../src/useDashboard'
+);
 const { usableCopy, writeDashboardCopy, readDashboardCopy, clearDashboardCopies, savedSessionUser } = await import(
   '../src/loadCache'
 );
@@ -117,6 +119,7 @@ const never = () => new Promise<never>(() => undefined);
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
+  window.history.replaceState(null, '', '/');
   api.getSession.mockResolvedValue({ data: { session } });
   api.fetchAccounts.mockResolvedValue([inbox]);
   api.fetchAlerts.mockResolvedValue([]);
@@ -173,24 +176,89 @@ describe('dashboard loading', () => {
     expect(state.kind === 'ready' && state.data.failed).toEqual(['alerts']);
   });
 
-  it('the inbox list failing with nothing saved shows Try again, and Try again recovers', async () => {
+  it('the inbox list failing once right after sign-in is tried again on its own, and the page shows', async () => {
     api.fetchAccounts.mockRejectedValueOnce(new Error('accounts: 500'));
     const hook = mountHook();
     await flush();
+    expect(hook.current().state.kind).toBe('loading');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ESSENTIAL_RETRY_MS[0]! + 10);
+    });
+    expect(hook.current().state.kind).toBe('ready');
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('the inbox list still failing after every try shows Try again, and Try again recovers', async () => {
+    api.fetchAccounts.mockRejectedValue(new Error('accounts: 500'));
+    const hook = mountHook();
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ESSENTIAL_RETRY_MS.reduce((a, b) => a + b, 0) + 10);
+    });
+    expect(api.fetchAccounts).toHaveBeenCalledTimes(ESSENTIAL_RETRY_MS.length + 1);
     expect(hook.current().state).toMatchObject({ kind: 'error', user: { email: 'me@example.com' } });
+    api.fetchAccounts.mockResolvedValue([inbox]);
     act(() => hook.current().actions.retry());
     await flush();
+    expect(hook.current().state.kind).toBe('ready');
+  });
+
+  it('an inbox list that never answers is given up on and tried again', async () => {
+    api.fetchAccounts.mockImplementationOnce(never);
+    const hook = mountHook();
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ESSENTIAL_TIMEOUT_MS + ESSENTIAL_RETRY_MS[0]! + 10);
+    });
     expect(hook.current().state.kind).toBe('ready');
   });
 
   it('a failed refresh keeps the figures on screen and says they are not current', async () => {
     const hook = mountHook();
     await flush();
-    api.fetchAccounts.mockRejectedValueOnce(new Error('accounts: 503'));
+    api.fetchAccounts.mockRejectedValue(new Error('accounts: 503'));
     act(() => hook.current().actions.retry());
-    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ESSENTIAL_RETRY_MS.reduce((a, b) => a + b, 0) + 10);
+    });
     const state = hook.current().state;
     expect(state.kind === 'ready' && state.stale).toBe('failed');
+  });
+
+  it('a session check that stalls behind the saved account ends in Try again, not an endless skeleton', async () => {
+    localStorage.setItem('sb-abcd-auth-token', JSON.stringify({ refresh_token: 'r', user: session.user }));
+    api.getSession.mockImplementation(never);
+    api.fetchAccounts.mockImplementation(never);
+    const hook = mountHook();
+    expect(hook.current().state.kind).toBe('loading');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SESSION_TIMEOUT_MS + 10);
+    });
+    expect(hook.current().state).toMatchObject({ kind: 'error', user: { email: 'me@example.com' } });
+  });
+
+  it('a confirmed sign-in moves the start address to /overview without a new history entry', async () => {
+    window.history.replaceState(null, '', '/');
+    const before = window.history.length;
+    mountHook();
+    await flush();
+    expect(window.location.pathname).toBe('/overview');
+    expect(window.history.length).toBe(before);
+  });
+
+  it('a page opened on purpose stays where it is after sign-in', async () => {
+    window.history.replaceState(null, '', '/plans');
+    mountHook();
+    await flush();
+    expect(window.location.pathname).toBe('/plans');
+  });
+
+  it('signed out stays on the start address', async () => {
+    window.history.replaceState(null, '', '/');
+    api.getSession.mockResolvedValue({ data: { session: null } });
+    mountHook();
+    await flush();
+    expect(window.location.pathname).toBe('/');
   });
 
   it('several reload signals at once make one load, not several', async () => {

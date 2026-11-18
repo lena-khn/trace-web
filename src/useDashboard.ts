@@ -28,7 +28,7 @@ import {
 } from './shared/api/cancellation';
 import { fetchActiveTrials, type Trial } from './shared/api/trials';
 import type { Rates } from './shared/lib/money';
-import { LOAD_TIMEOUT_MS, withTimeout } from './shared/lib/timeout';
+import { withTimeout } from './shared/lib/timeout';
 import type { GmailAccount, SpendingSummary, SyncStatus, TraceUser } from './shared/types';
 import { cleanAddress, signInError, signInWithGoogle, signOut } from './auth';
 import { continueWithGoogle, googleClientId } from './googleSignIn';
@@ -65,6 +65,30 @@ export const SESSION_TIMEOUT_MS = 10_000;
 export const PART_TIMEOUT_MS = 8_000;
 /** A refresh behind a saved copy taking longer than this says so on the page. */
 const SLOW_REFRESH_MS = 4_000;
+/**
+ * The two requests the page can't show without (the inbox list and the subscriptions). Right after
+ * sign-in the backend is at its busiest (connecting Gmail, starting the scan) and one of them can hit
+ * the database's 8 s limit: each try gets this long, and a failure is tried again after these waits
+ * before the page says Try again.
+ */
+export const ESSENTIAL_TIMEOUT_MS = 10_000;
+export const ESSENTIAL_RETRY_MS = [1_000, 3_000];
+/** The whole load: room for every try of the essential requests (10 + 1 + 10 + 3 + 10 s). */
+export const LOAD_LIMIT_MS = 36_000;
+
+/** `work` with its own time limit, tried again after each wait in ESSENTIAL_RETRY_MS while `current()`. */
+async function essential<T>(name: string, work: () => Promise<T>, current: () => boolean): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await withTimeout(work(), ESSENTIAL_TIMEOUT_MS, name);
+    } catch (caught) {
+      const wait = ESSENTIAL_RETRY_MS[attempt];
+      if (wait === undefined || !current()) throw caught;
+      console.warn(`[trace] ${name} failed, trying again in ${wait}ms`, errorKind(caught));
+      await new Promise((done) => setTimeout(done, wait));
+    }
+  }
+}
 
 /** The parts that can fail on their own, in words for the "didn't load" line. */
 export const PART_LABELS: Record<string, string> = {
@@ -194,6 +218,8 @@ export function useDashboard(): {
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sessionStuck, setSessionStuck] = useState(false);
+  /** The session check (or an auth event) has answered: only then is the address changed for the user. */
+  const [confirmed, setConfirmed] = useState(false);
   const [slow, setSlow] = useState(false);
   const dataRef = useRef<{ data: Dashboard; inbox: string | null } | null>(null);
   const inflight = useRef<{ promise: Promise<void>; inbox: string | null; id: number } | null>(null);
@@ -224,6 +250,7 @@ export function useDashboard(): {
     void withTimeout(supabase.auth.getSession(), SESSION_TIMEOUT_MS, 'session').then(async ({ data: s }) => {
       timing.current.session = sinceStart() - started;
       setSessionStuck(false);
+      setConfirmed(true);
       setUser(s.session ? toUser(s.session.user) : null);
       setUserId(s.session?.user.id ?? null);
       if (!s.session) clearDashboardCopies();
@@ -253,13 +280,24 @@ export function useDashboard(): {
       trackLoad('dashboard_error', { step: 'session', error_code: errorKind(caught) });
       setSessionStuck(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       setSessionStuck(false);
+      setConfirmed(true);
       setUser(session ? toUser(session.user) : null);
       setUserId(session?.user.id ?? null);
+      // Signed out: back to the start address, so the next sign-in lands on Overview, not on the last
+      // account's page.
+      if (event === 'SIGNED_OUT' && window.location.pathname !== '/') navigate('/', { replace: true });
     });
     return () => sub.subscription.unsubscribe();
   }, []);
+
+  // Signed in (confirmed by the session check, never only by the saved copy): the start address becomes
+  // /overview, replacing it in history so Back doesn't return to it. A page opened on purpose
+  // (/plans, a subscription) stays where it is.
+  useEffect(() => {
+    if (confirmed && user && window.location.pathname === '/') navigate(routeHref({ page: 'overview' }), { replace: true });
+  }, [confirmed, user]);
 
   // The extension's account, asked again whenever this site's sign-in changes or the tab comes back.
   const [extension, setExtension] = useState<ExtensionUser | null>(null);
@@ -302,7 +340,8 @@ export function useDashboard(): {
       const previous = dataRef.current && dataRef.current.inbox === inbox ? dataRef.current.data : null;
       try {
         // Inboxes first: the total counts only connected inboxes (plus hand-added subscriptions).
-        const accountsLoad = fetchAccounts();
+        const current = () => id === loadId.current;
+        const accountsLoad = essential('accounts', fetchAccounts, current);
         const trialsLoad = fetchTrialsGate().catch(() => null);
         const [
           currency,
@@ -329,7 +368,7 @@ export function useDashboard(): {
             accountsLoad.then((list) =>
               part('totals', fetchSpending(inbox, list.map((a) => a.id)), previous?.spending ?? null),
             ),
-            fetchAllSubscriptions(),
+            essential('subscriptions', fetchAllSubscriptions, current),
             part('inboxes', fetchSubscriptionSources(), new Map<string, string[]>()),
             // Never fails: without fresh rates the saved ones (or none) are used, and that is shown.
             fetchRates().catch(() => null),
@@ -350,7 +389,7 @@ export function useDashboard(): {
             part('upcoming', fetchUpcomingGate(), previous?.upcomingGate ?? null),
             withTimeout(trialsLoad, PART_TIMEOUT_MS, 'trials').catch(() => null),
           ]),
-          LOAD_TIMEOUT_MS,
+          LOAD_LIMIT_MS,
           'load',
         );
         if (id !== loadId.current) return;
@@ -700,7 +739,8 @@ export function useDashboard(): {
     state = sessionStuck || offline ? { kind: 'error', user: null, offline } : { kind: 'loading' };
   else if (user === null) state = { kind: 'signed-out' };
   else if (!data)
-    state = failed || offline ? { kind: 'error', user, offline } : { kind: 'loading' };
+    // A session check that stalled behind the saved account: Try again, never an endless skeleton.
+    state = failed || offline || sessionStuck ? { kind: 'error', user, offline } : { kind: 'loading' };
   else
     state = {
       kind: 'ready',

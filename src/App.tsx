@@ -192,12 +192,14 @@ function LegalGate({ email, onAccepted, onSignOut }: { email: string; onAccepted
  * tabs) with grey placeholders where the figures go. No numbers are shown until real ones arrive.
  */
 export function LoadingShell({ route }: { route: Route }) {
+  // The menu is drawn but not usable until the dashboard has loaded: a click would only change the
+  // address while the page stayed on this placeholder.
   return (
     <div className="surface web">
       <Glow />
       <aside className="web-side" aria-label="Trace">
         <Brand />
-        <nav className="web-nav" aria-label="Pages">
+        <nav className="web-nav" aria-label="Pages" inert>
           {PAGES.map((p) => (
             <NavItem key={p.route.page} item={p} current={route} />
           ))}
@@ -240,7 +242,7 @@ export function LoadingShell({ route }: { route: Route }) {
           </div>
         </main>
       </div>
-      <nav className="web-tabs" aria-label="Pages">
+      <nav className="web-tabs" aria-label="Pages" inert>
         {PAGES.filter((p) => p.tab).map((p) => (
           <a
             key={p.route.page}
