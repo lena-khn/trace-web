@@ -32,6 +32,8 @@ function daysAgo(n: number): Date {
 const free = new URLSearchParams(window.location.search).get('plan') === 'free';
 const accounts = free ? base.accounts.slice(0, 1) : base.accounts;
 
+const stopped = new URLSearchParams(window.location.search).get('stopped') === '1';
+
 // ?stress=1: long merchant and plan names, large amounts and a long email, to find layout breaks.
 const stress = new URLSearchParams(window.location.search).get('stress') === '1';
 const LONG = 'Adobe Creative Cloud All Apps Photography Plan International Edition';
@@ -81,7 +83,18 @@ const state: Extract<DashState, { kind: 'ready' }> = {
       failureReason: i === 2 ? ('insufficient_funds' as const) : null,
       detectedId: s.manual ? null : `sample-${s.id}`,
       dateHidden: false,
-    })).map(freeView),
+    })).map(freeView).map((s, i) =>
+      // ?stopped=1: SAMPLE rows the server stopped counting (20261119160000), one of each reason.
+      stopped && (i === 0 || i === 1)
+        ? {
+            ...s,
+            ended: true,
+            status: 'unknown',
+            lifecycle: 'unknown' as const,
+            verification: { state: 'status_unknown' as const, reasons: ['status_unknown', i === 0 ? 'renewal_not_seen' : 'payment_failed_too_long'], byUser: false },
+          }
+        : s,
+    ),
     rates: base.rates ?? null,
     trials: free ? sampleTrials.slice(0, 1) : sampleTrials,
     savings: readies.find((r) => r.savings)?.savings ?? null,

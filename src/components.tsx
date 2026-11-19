@@ -7,7 +7,7 @@ import { localToday } from './shared/lib/date';
 import type { Rates } from './shared/lib/money';
 import { daysText, daysUntil, type WebSubscription } from './data';
 import { longDate, openSubscription, planLine } from './format';
-import { groupOf } from './list';
+import { groupOf, STOPPED_LABEL, stoppedReason } from './list';
 import { routeHref } from './route';
 import { ReviewButton } from './review-context';
 import type { Dashboard } from './useDashboard';
@@ -91,12 +91,14 @@ function StatusCell({ sub }: { sub: WebSubscription }) {
         {sub.verification.state === 'needs_review' ? 'Needs review' : 'Status unknown'}
       </span>
     );
-  if (group === 'ended')
+  if (group === 'ended') {
+    const stopped = stoppedReason(sub);
     return (
       <span className="status">
-        {sub.lifecycle === 'paused' ? 'Paused' : sub.lifecycle === 'pending' ? 'Pending' : 'Ended'}
+        {stopped ? STOPPED_LABEL[stopped] : sub.lifecycle === 'paused' ? 'Paused' : sub.lifecycle === 'pending' ? 'Pending' : 'Ended'}
       </span>
     );
+  }
   return (
     <span className="status">
       <Icon name="check" size={12} /> {sub.verification.byUser ? 'Confirmed by you' : 'Verified'}

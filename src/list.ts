@@ -8,14 +8,40 @@ import type { WebSubscription } from './data';
  * active: verified and still running (the only rows the totals count).
  * unconfirmed: still running (or its status is unknown) but not verified: shown, labelled, never in
  *   a total, and the user can review it.
- * ended: cancelled, paused or finished, verified or not (nothing left to review).
+ * ended: cancelled, paused or finished, verified or not (nothing left to review). Also a running
+ *   subscription the server stopped counting (20261119160000): its renewal came and went with no
+ *   charge, or its payment kept failing for three weeks. A new receipt brings it back on its own.
  */
 export type Group = 'active' | 'unconfirmed' | 'ended';
+
+/** Why the server stopped counting a subscription as running (verification reasons). */
+export type StoppedReason = 'renewal_not_seen' | 'payment_failed_too_long';
+
+export function stoppedReason(sub: Pick<WebSubscription, 'verification'>): StoppedReason | null {
+  const r = sub.verification.reasons;
+  return r.includes('payment_failed_too_long') ? 'payment_failed_too_long' : r.includes('renewal_not_seen') ? 'renewal_not_seen' : null;
+}
+
+/** The short label for a stopped subscription, in the status column and on cards. */
+export const STOPPED_LABEL: Record<StoppedReason, string> = {
+  renewal_not_seen: 'Renewal not seen',
+  payment_failed_too_long: 'Payments failed',
+};
+
+/** One sentence for the subscription's page. */
+export const STOPPED_TEXT: Record<StoppedReason, string> = {
+  renewal_not_seen:
+    'Its renewal date passed with no charge in your emails, so it no longer counts as running. If a receipt arrives, it counts again.',
+  payment_failed_too_long:
+    'Its payments kept failing for three weeks with no success, so it no longer counts as running. If a payment goes through, it counts again.',
+};
 export type GroupFilter = Group | 'all';
 export type SortKey = 'next' | 'amount' | 'name';
 
 export function groupOf(sub: Pick<WebSubscription, 'verification' | 'ended' | 'status'>): Group {
-  // An unknown status is not an ending: the emails don't say either way.
+  // Stopped by the server for a stated reason: history, not something to review.
+  if (sub.status === 'unknown' && stoppedReason(sub)) return 'ended';
+  // An unknown status with no reason is not an ending: the emails don't say either way.
   if (sub.ended && sub.status !== 'unknown') return 'ended';
   return sub.verification.state === 'verified' ? 'active' : 'unconfirmed';
 }

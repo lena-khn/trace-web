@@ -8,7 +8,7 @@ import { ProviderLogo } from '../components';
 import { planLine } from '../format';
 import type { WebSubscription } from '../data';
 import { longDate } from '../format';
-import { groupOf } from '../list';
+import { groupOf, STOPPED_TEXT, stoppedReason } from '../list';
 import { routeHref } from '../route';
 import type { DashActions, DashState } from '../useDashboard';
 import { Button } from '../shared/components/ui';
@@ -102,7 +102,7 @@ export function Detail({
   rows.push(
     ['Billing period', sub.interval ? `Billed ${intervalLong(sub.interval)}` : 'Not stated in the emails'],
     ['Next billing date', sub.nextRenewal ? longDate(sub.nextRenewal) : 'Not known yet'],
-    ['Status', sub.lifecycle ? LIFECYCLE[sub.lifecycle] : 'Not known'],
+    ['Status', stoppedReason(sub) ? STOPPED_TEXT[stoppedReason(sub)!] : sub.lifecycle ? LIFECYCLE[sub.lifecycle] : 'Not known'],
     ['Verification', why ? `${verification} · ${why}` : verification],
     [
       'Auto-renewal',
