@@ -348,12 +348,13 @@ const REASONS: Record<string, string> = {
   no_evidence: 'No emails behind it',
   renewal_not_seen: 'Renewal not seen in your emails',
   payment_failed_too_long: 'Payments failed for three weeks',
+  trial_ended: 'Free trial ended, no payment after it',
 };
 
 /** Why a row isn't verified, in plain words: the first two reasons. */
 export function reasonText(reasons: string[]): string {
   // A specific reason says more than "not clear it's still running".
-  const specific = reasons.some((r) => r === 'renewal_not_seen' || r === 'payment_failed_too_long');
+  const specific = reasons.some((r) => r === 'renewal_not_seen' || r === 'payment_failed_too_long' || r === 'trial_ended');
   return reasons
     .filter((r) => !(specific && r === 'status_unknown'))
     .map((r) => REASONS[r])

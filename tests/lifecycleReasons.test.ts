@@ -17,6 +17,12 @@ describe('subscriptions the server stopped counting', () => {
     expect(stoppedReason(row('unknown', ['status_unknown', 'payment_failed_too_long']))).toBe('payment_failed_too_long');
   });
 
+  it('a free trial that ended with no payment after it goes under Ended as "Trial ended" (20261124090000)', () => {
+    expect(groupOf(row('unknown', ['status_unknown', 'trial_ended']))).toBe('ended');
+    expect(stoppedReason(row('unknown', ['status_unknown', 'trial_ended']))).toBe('trial_ended');
+    expect(reasonText(['status_unknown', 'trial_ended'])).toBe('Free trial ended, no payment after it');
+  });
+
   it('an unknown status with no reason is still something to review', () => {
     expect(groupOf(row('unknown', ['status_unknown']))).toBe('unconfirmed');
     expect(stoppedReason(row('unknown', ['status_unknown']))).toBeNull();

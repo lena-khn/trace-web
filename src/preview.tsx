@@ -89,14 +89,14 @@ const state: Extract<DashState, { kind: 'ready' }> = {
       detectedId: s.manual ? null : `sample-${s.id}`,
       dateHidden: false,
     })).map(freeView).map((s, i) =>
-      // ?stopped=1: SAMPLE rows the server stopped counting (20261119160000), one of each reason.
-      stopped && (i === 0 || i === 1)
+      // ?stopped=1: SAMPLE rows the server stopped counting (20261119160000, 20261124090000), one of each reason.
+      stopped && (i === 0 || i === 1 || i === 2)
         ? {
             ...s,
             ended: true,
             status: 'unknown',
             lifecycle: 'unknown' as const,
-            verification: { state: 'status_unknown' as const, reasons: ['status_unknown', i === 0 ? 'renewal_not_seen' : 'payment_failed_too_long'], byUser: false },
+            verification: { state: 'status_unknown' as const, reasons: ['status_unknown', i === 0 ? 'renewal_not_seen' : i === 1 ? 'payment_failed_too_long' : 'trial_ended'], byUser: false },
           }
         : s,
     ),

@@ -11,21 +11,29 @@ import type { WebSubscription } from './data';
  * ended: cancelled, paused or finished, verified or not (nothing left to review). Also a running
  *   subscription the server stopped counting (20261119160000): its renewal came and went with no
  *   charge, or its payment kept failing for three weeks. A new receipt brings it back on its own.
+ *   And a free trial that ended with no payment after it (20261124090000).
  */
 export type Group = 'active' | 'unconfirmed' | 'ended';
 
 /** Why the server stopped counting a subscription as running (verification reasons). */
-export type StoppedReason = 'renewal_not_seen' | 'payment_failed_too_long';
+export type StoppedReason = 'renewal_not_seen' | 'payment_failed_too_long' | 'trial_ended';
 
 export function stoppedReason(sub: Pick<WebSubscription, 'verification'>): StoppedReason | null {
   const r = sub.verification.reasons;
-  return r.includes('payment_failed_too_long') ? 'payment_failed_too_long' : r.includes('renewal_not_seen') ? 'renewal_not_seen' : null;
+  return r.includes('payment_failed_too_long')
+    ? 'payment_failed_too_long'
+    : r.includes('trial_ended')
+      ? 'trial_ended'
+      : r.includes('renewal_not_seen')
+        ? 'renewal_not_seen'
+        : null;
 }
 
 /** The short label for a stopped subscription, in the status column and on cards. */
 export const STOPPED_LABEL: Record<StoppedReason, string> = {
   renewal_not_seen: 'Renewal not seen',
   payment_failed_too_long: 'Payments failed',
+  trial_ended: 'Trial ended',
 };
 
 /** One sentence for the subscription's page. */
@@ -34,6 +42,8 @@ export const STOPPED_TEXT: Record<StoppedReason, string> = {
     'Its renewal date passed with no charge in your emails, so it no longer counts as running. If a receipt arrives, it counts again.',
   payment_failed_too_long:
     'Its payments kept failing for three weeks with no success, so it no longer counts as running. If a payment goes through, it counts again.',
+  trial_ended:
+    'Its free trial ended and no payment followed in your emails, so it isn’t counted as running. If a receipt arrives, it counts again.',
 };
 export type GroupFilter = Group | 'all';
 export type SortKey = 'next' | 'amount' | 'name';
