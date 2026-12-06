@@ -35,7 +35,15 @@ function daysAgo(n: number): Date {
 
 // ?plan=free previews the Free plan: one inbox, at its limit.
 const free = new URLSearchParams(window.location.search).get('plan') === 'free';
-const accounts = free ? base.accounts.slice(0, 1) : base.accounts;
+// Demo inboxes: several Gmail accounts under one Trace login (Free keeps its one).
+const DEMO_INBOXES = [
+  { id: 'a1', email: 'alex.morgan@gmail.com', status: 'connected' as const, scanning: false, lastSyncedAt: null, emailsProcessed: 26494 },
+  { id: 'a2', email: 'thewaneakhan@gmail.com', status: 'connected' as const, scanning: false, lastSyncedAt: null, emailsProcessed: 8312 },
+  { id: 'a3', email: 'alex.work@gmail.com', status: 'connected' as const, scanning: false, lastSyncedAt: null, label: 'Work', emailsProcessed: 4127 },
+];
+const accounts = free ? DEMO_INBOXES.slice(0, 1) : DEMO_INBOXES;
+/** Which demo inbox found each subscription (spread over the inboxes shown). */
+const inboxOf = (i: number) => accounts[i % accounts.length]!;
 
 const stopped = new URLSearchParams(window.location.search).get('stopped') === '1';
 
@@ -77,6 +85,8 @@ const state: Extract<DashState, { kind: 'ready' }> = {
     spending: base.spending,
     subscriptions: base.subscriptions.map(stretch).map((s, i) => ({
       ...s,
+      account: inboxOf(i).email,
+      accountIds: [inboxOf(i).id],
       ended: false,
       logoUrl: null,
       // SAMPLE: the third one has a failing renewal, to show the Payments page.
@@ -114,7 +124,12 @@ const state: Extract<DashState, { kind: 'ready' }> = {
       kind: ['renewal_reminder', 'payment_failed', 'price_change', 'trial_expired'][i] ?? 'renewal_reminder',
       category: (['renewals', 'payment_problems', 'price_changes', 'trials'] as const)[i] ?? 'renewals',
       title: [`${s.provider} renews in 3 days`, `${s.provider} payment failed`, `${s.provider} price went up`, 'Trial ended'][i] ?? '',
-      body: 'SAMPLE alert text for the layout preview.',
+      body: [
+        `Expected charge on ${s.nextRenewal ?? 'the renewal date'}.`,
+        'The provider could not charge your card. Update your payment method to keep it.',
+        'Your next charge will be higher than the last one.',
+        'Your free trial has ended.',
+      ][i] ?? '',
       subscriptionId: s.id,
       eventDate: s.nextRenewal,
       read: i > 1,
@@ -272,9 +287,8 @@ function Preview() {
   if (new URLSearchParams(window.location.search).get('loading') === '1') return <LoadingShell route={route} />;
   return (
     <>
-      <div style={{ position: 'fixed', zIndex: 9, top: 0, right: 0, background: '#e5383b', color: '#fff', padding: '2px 10px', fontWeight: 700 }}>
-        SAMPLE DATA · layout preview
-      </div>
+      {/* Demo only: no plan tag under the account. */}
+      <style>{'.web-account__plan { display: none !important; }'}</style>
       <CancelSourceContext.Provider value={sampleCancel}>
       <Shell
         state={shown}
